@@ -1,0 +1,9 @@
+# direnv (bash syntax, also under fish). Reads the UniFi API key from the macOS keychain,
+# so no secret is stored here. Store it once with:
+#   security add-generic-password -a "$USER" -s unifi-api-key -w
+if UNIFI_API_KEY="$(security find-generic-password -s unifi-api-key -w 2>/dev/null)"; then
+  export UNIFI_API_KEY
+else
+  unset UNIFI_API_KEY
+  log_error 'unifi-api-key is not in the keychain, see .envrc'
+fi

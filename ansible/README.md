@@ -53,7 +53,6 @@ passenden Gruppen. `nvidia_enabled` ist automatisch `true`, wenn der Host in `gp
 | `postgresql_hosts` | `postgresql` | PostgreSQL 17 aus Debian (PGDG optional per `postgresql_pgdg`, Meta-Pakete dann gepinnt), `postgresql.conf` aus `host_files`, dazu `listen.conf` und `pg_stat_statements.conf` in `conf.d`; Datenbanken, Benutzer, Rechte und `pg_hba.conf` aus `postgresql_databases`/`postgresql_users`, Passwörter aus dem Vault; postgres_exporter (:9187) | sun |
 | `blocky_hosts` | `blocky`, `blocky_partitions`, `blocky_purge_domains` | Blocky als Binary, Config aus `host_files` (vor dem Kopieren mit `blocky validate` geprüft). Optional, wenn das Query-Log in PostgreSQL liegt: wöchentliche Partitionen für `log_entries` samt Migration der Tabelle und Wartungs-Timer (`blocky_partitions`), Timer für den Domain-Purge mit Domains aus dem Vault (`blocky_purge_domains`) | sun |
 | `valkey_hosts` | `valkey` | Valkey aus dem Debian-Paket, `valkey.conf` bleibt Paket-Default plus Include `conf.d/homelab.conf` (bind aus den Host-IPs, `valkey_settings`), ACL aus `host_files`, redis_exporter (:9121) | sun |
-| `unifi_consoles` | `unifi_dns`, `unifi_dnat` | UDM per API vom Controller aus (`ansible_connection: local`, gemeinsame Verbindung über `unifi_api`): lokale DNS-Einträge aus `unifi_dns_records` (offizielle Integration API), DNAT-Regeln aus `unifi_dnat_rules` (interne API) | udm |
 
 Alle Binaries auf sun (blocky, node_exporter, chrony_exporter, postgres_exporter,
 redis_exporter) installiert die Hilfsrolle `update_binary`: Sie legt die Bibliothek
@@ -77,7 +76,8 @@ Das Script trägt den Host in `debian_hosts` und die angegebenen Gruppen ein, le
 Voraussetzungen für das Onboarding (Debian-Netinstall) als Checkliste aus. Von Hand:
 
 1. Debian 13 installieren (ohne Desktop, mit SSH-Server, User `mroedel`), DHCP-Reservierung
-   und DNS-Eintrag `<name>.home.rdl.sh` in UniFi anlegen.
+   in UniFi anlegen, DNS-Eintrag `<name>.home.rdl.sh` in `tofu/unifi/terraform.tfvars`
+   eintragen und `tofu -chdir=tofu/unifi apply`.
 2. Den Namen in `inventory/hosts.yml` in die passenden Gruppen eintragen.
 3. Nur falls nötig: `inventory/host_vars/<name>/vars.yml` (und `vault.yml`) anlegen.
 4. Erster Lauf: `ansible-playbook site.yml --limit <name> -k -K --ask-vault-pass`.
@@ -150,7 +150,6 @@ Ab dann Änderungen an diesen Dateien in `host_files/sun/` bzw. in den Rollen ma
 | Komponente | Version | Quelle |
 |---|---|---|
 | ansible-core / ansible | 2.21.5 / 14.5.0 | PyPI |
-| UniFi Network Integration API | 11.0.97 (OpenAPI-Spec) | developer.ui.com |
 | community.docker / community.general / ansible.posix / community.postgresql | 5.4.0 / 13.5.0 / 2.2.2 / 4.2.0 | ansible 14.5.0 |
 | Docker CE / Compose-Plugin | 29.9.2 / 5.6.1 | download.docker.com (trixie) |
 | Traefik | v3.7.17 (v3.8.0 ist noch RC) | Docker Hub |
@@ -180,7 +179,6 @@ hochsetzen und die Rolle erneut laufen lassen. Docker CE kommt über apt und ist
    cp inventory/group_vars/all/vault.yml.example inventory/group_vars/all/vault.yml
    cp inventory/host_vars/mars/vault.yml.example inventory/host_vars/mars/vault.yml
    cp inventory/host_vars/sun/vault.yml.example inventory/host_vars/sun/vault.yml   # optional
-   cp inventory/host_vars/udm/vault.yml.example inventory/host_vars/udm/vault.yml   # UniFi-API-Key
    $EDITOR inventory/group_vars/all/vault.yml inventory/host_vars/*/vault.yml
    ansible-vault encrypt inventory/group_vars/all/vault.yml inventory/host_vars/*/vault.yml
    ```
@@ -209,7 +207,7 @@ deshalb nicht. root behält bash.
 
 ## mars: Umzug von Jellyfin von earth
 
-Vorher BIOS aktualisieren (siehe `hp-g3/bios-update.md`) und in UniFi die DNS-Einträge
+Vorher BIOS aktualisieren (siehe `hp-g3/bios-update.md`) und in `tofu/unifi/terraform.tfvars` die DNS-Einträge
 `mars.home.rdl.sh` und `traefik-mars.home.rdl.sh` auf mars zeigen lassen.
 `jellyfin.home.rdl.sh` wird erst beim Umschalten geändert.
 
@@ -238,81 +236,8 @@ Vorher BIOS aktualisieren (siehe `hp-g3/bios-update.md`) und in UniFi die DNS-Ei
 
 ## UniFi (UDM)
 
-Drei Rollen, alle laufen vom Controller aus, auf der UDM selbst wird nichts per SSH geändert:
-
-| Rolle | API | Inhalt |
-|---|---|---|
-| `unifi_api` | offiziell | Verbindung, Zertifikat, Site-ID. Wird von den beiden anderen als Abhängigkeit geladen |
-| `unifi_dns` | offizielle Integration API (`/proxy/network/integration/v1/...`, geprüft gegen Spec 11.0.97) | lokale DNS-Einträge |
-| `unifi_dnat` | interne API (`/proxy/network/v2/api/site/<site>/nat`) | Destination-NAT-Regeln |
-
-Für NAT hat die Integration API keinen Endpunkt. `unifi_dnat` nutzt deshalb die interne API
-(derselbe API-Key). Sie ist nicht dokumentiert und kann sich mit einem UniFi-Update ändern.
-Die offizielle Collection `ubiquiti.unifi_api` 1.0.0 wird bewusst nicht genutzt: Sie ist nur
-ein generischer API-Aufrufer, meldet bei jedem Schreibzugriff `changed`, ignoriert `--check`
-(schreibt also trotzdem) und lädt die Spec bei jedem Lauf von ui.com.
-
-**Einrichten:**
-
-1. API-Key: UniFi Network > Integrations > Create API Key. Einen eigenen Key anlegen, nicht den
-   von `update-doh-iplists`. In `inventory/host_vars/udm/vault.yml` als `vault_unifi_api_key`.
-2. Zertifikat der UDM ablegen (die UDM nutzt ein selbstsigniertes Zertifikat) und
-   `unifi_ca_path` darauf zeigen lassen:
-   ```bash
-   openssl s_client -connect 10.1.0.1:443 </dev/null 2>/dev/null | openssl x509 > inventory/host_vars/udm/udm.pem
-   ```
-   Alternativ `unifi_validate_certs: false` in `host_vars/udm/vars.yml`.
-
-### DNS-Einträge (`unifi_dns`)
-
-In `host_vars/udm/vars.yml` unter `unifi_dns_records`, mit den Feldnamen der API
-(`A_RECORD`/`ipv4Address`, `AAAA_RECORD`/`ipv6Address`, `CNAME_RECORD`/`targetDomain`,
-`TXT_RECORD`/`text`, `MX_RECORD`, `SRV_RECORD`, `FORWARD_DOMAIN`/`ipAddress`). `enabled` ist
-standardmäßig `true`, `ttlSeconds` (nicht `ttl`) `unifi_dns_default_ttl` (3600). Unbekannte
-Felder lehnt die Rolle vor dem ersten Schreibzugriff ab.
-
-Erkannt wird ein Eintrag über Typ, Domain und Wert. CNAMEs erlaubt die UDM nur einmal pro Name,
-sie werden deshalb nur über Typ und Domain erkannt und bei anderem Ziel geändert. Bei A/AAAA/TXT
-wird ein Eintrag mit neuem Wert neu angelegt, der alte nur mit `unifi_dns_purge: true` gelöscht.
-
-```bash
-ansible-playbook site.yml --tags unifi_dns --check --diff --ask-vault-pass   # Probelauf
-```
-
-Die Task „Planned DNS changes“ listet, was angelegt, geändert oder gelöscht würde. Erst wenn
-alle UI-Einträge im Inventory stehen, `unifi_dns_purge: true` setzen.
-
-### DNAT-Regeln (`unifi_dnat`)
-
-Eine Regel wird über ihre `description` erkannt, die deshalb eindeutig sein muss. Die Felder
-sind die der internen API. Verglichen und geändert werden nur die angegebenen Felder, alles
-andere an einer bestehenden Regel bleibt, wie es ist. `type` ist standardmäßig `DNAT`,
-`enabled` `true`. Die vorhandenen Regeln samt Feldern zeigt:
-
-```bash
-ansible-playbook site.yml --tags unifi_dnat_show --ask-vault-pass
-```
-
-Daraus eine Regel nach `unifi_dnat_rules` kopieren und die Werte genau so übernehmen, wie die API
-sie liefert (z. B. Ports als String `"53"`), sonst meldet jeder Lauf eine Änderung. Beispiel,
-Struktur aus der Ausgabe oben übernehmen:
-
-```yaml
-unifi_dnat_manage: true
-unifi_dnat_rules:
-  - description: DNS to Blocky (Private)
-    ip_address: 10.1.0.2
-    port: "53"
-```
-
-Dann `--tags unifi_dnat --check --diff`, die Task „Planned DNAT changes“ zeigt die Änderungen.
-`unifi_dnat_purge: true` löscht DNAT-Regeln (keine vordefinierten), die nicht im Inventory
-stehen.
-
-**Was die Integration API sonst noch kann** (für später): Netze inklusive IPv4-DHCP und
-statischem IPv6, WLANs, Firewall-Zonen, Policies samt Reihenfolge, Traffic-Matching-Lists,
-ACL-Regeln. Nur lesbar: WAN, VPN, RADIUS, LAGs/Stacks. Gar nicht: Port-Profile, NAT, IDS/IPS
-und andere Einstellungen.
+DNS-Einträge und DNAT-Regeln der UDM verwaltet nicht mehr Ansible, sondern der OpenTofu-Stack
+`tofu/unifi/` im Repo-Root (siehe dessen README).
 
 ## Prometheus (auf earth)
 

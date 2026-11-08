@@ -209,7 +209,8 @@ cat <<EOF
 
 UniFi
   [ ] DHCP reservation for the MAC in the right VLAN.
-  [ ] DNS record $fqdn (A, plus AAAA if the host gets a static ULA).
+  [ ] DNS record $fqdn (A, plus AAAA if the host gets a static ULA) in
+      tofu/unifi/terraform.tfvars, then: tofu -chdir=tofu/unifi apply
   [ ] Firewall: SSH from the admin networks; Prometheus (earth) -> :9100
       and any other exporter ports.
 
