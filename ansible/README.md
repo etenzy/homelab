@@ -4,7 +4,8 @@ Stand: 2026-11-01. Ein Ansible-Setup für alle Hosts unter `home.rdl.sh`. Welche
 Host bekommt, steht allein im Inventory über seine Gruppen. Aktuell verwaltet:
 
 - **mars** (HP EliteDesk 800 G3 SFF, RTX A400): Docker, Traefik, Jellyfin
-- **sun** (PC Engines apu3, Debian 13.7): Blocky, chrony/NTS, PostgreSQL 17, Valkey, alles nativ ohne Docker
+- **sun** (PC Engines apu3, Debian 13.7): Blocky, chrony/NTS, PostgreSQL 17, Valkey, Traefik,
+  Paket-Registry-Proxy (git-pkgs/proxy unter `registry.home.rdl.sh`), alles nativ ohne Docker
 
 earth ist als Kommentar vorbereitet.
 
@@ -45,18 +46,21 @@ passenden Gruppen. `nvidia_enabled` ist automatisch `true`, wenn der Host in `gp
 | | `admin` | User `mroedel` mit **fish** als Login-Shell, SSH-Keys von `github.com/etenzy.keys`, **sudoers** (`/etc/sudoers.d/10-mroedel`, mit `visudo` geprüft), sshd-Härtung (kein root, kein Passwort, `AllowUsers`) | |
 | `gpu_hosts` | `nvidia` | Open Kernel Modules, GSP-Firmware, persistenced, Secure-Boot/MOK-Prüfung, Reboot, NVIDIA Container Toolkit 1.20.1 | mars |
 | `docker_hosts` | `docker` | Docker CE aus dem offiziellen Repo, `daemon.json` (userland-proxy aus, nvidia-Runtime auf GPU-Hosts, Log-Rotation), Dual-Stack-Netz `traefik` | mars |
-| | `monitoring` | node_exporter (:9100, mit systemd-Collector), auf GPU-Hosts zusätzlich nvidia_gpu_exporter (:9835) | |
-| `traefik_hosts` | `traefik` | Traefik mit einem Zertifikat pro Hostname, Block-Router, `redirect-to-https@file`, Dashboard unter `traefik-<host>.home.rdl.sh`, Metrics-Entrypoint :8082 | mars |
-| `jellyfin_hosts` | `jellyfin` | NAS-Freigaben als Docker-Volumes (NFS/CIFS), Jellyfin mit NVENC, jellyfin-exporter (:9594). Setzt `docker_hosts` und `traefik_hosts` voraus | mars |
+| | `docker_monitoring` | node_exporter (:9100, mit systemd-Collector), auf GPU-Hosts zusätzlich nvidia_gpu_exporter (:9835) | |
+| `traefik_hosts` und `docker_hosts` | `docker_traefik` | Traefik als Container mit Docker-Provider, einem Zertifikat pro Hostname, Block-Router, `redirect-to-https@file`, Dashboard unter `traefik-<host>.home.rdl.sh`, Metrics-Entrypoint :8082 | – |
+| `traefik_hosts` ohne `docker_hosts` | `traefik` | Traefik als Binary mit systemd (Updater `update-traefik`, nur innerhalb der Major-Version 3), sonst dieselbe Config ohne Docker: ein Zertifikat pro Hostname, Block-Router, `redirect-to-https@file`, Dashboard, Metrics-Entrypoint :8082. Backends als Liste `traefik_services` (eine Datei pro Dienst in `/etc/traefik/dynamic/`) | sun |
+| `jellyfin_hosts` | `docker_jellyfin` | NAS-Freigaben als Docker-Volumes (NFS/CIFS), Jellyfin mit NVENC, jellyfin-exporter (:9594). Setzt `docker_hosts` und `traefik_hosts` voraus | mars |
 | `debian_hosts` ohne `docker_hosts` | `node_exporter` | node_exporter als Binary mit systemd (:9100), systemd-Collector, Textfile-Collector unter `/var/lib/prometheus/node-exporter` | sun |
 | `chrony_servers` | `chrony_server` | NTP-Server mit NTS-Quellen (PTB), `authselectmode require`, `minsources 2`, Orphan-Modus; chrony_exporter (:9123) | sun |
 | `postgresql_hosts` | `postgresql` | PostgreSQL 17 aus Debian (PGDG optional per `postgresql_pgdg`, Meta-Pakete dann gepinnt), `postgresql.conf` aus `host_files`, dazu `listen.conf` und `pg_stat_statements.conf` in `conf.d`; Datenbanken, Benutzer, Rechte und `pg_hba.conf` aus `postgresql_databases`/`postgresql_users`, Passwörter aus dem Vault; postgres_exporter (:9187) | sun |
 | `blocky_hosts` | `blocky`, `blocky_partitions`, `blocky_purge_domains` | Blocky als Binary, Config aus `host_files` (vor dem Kopieren mit `blocky validate` geprüft). Optional, wenn das Query-Log in PostgreSQL liegt: wöchentliche Partitionen für `log_entries` samt Migration der Tabelle und Wartungs-Timer (`blocky_partitions`), Timer für den Domain-Purge mit Domains aus dem Vault (`blocky_purge_domains`) | sun |
+| `git_pkgs_proxy_hosts` | `git_pkgs_proxy` | [git-pkgs/proxy](https://github.com/git-pkgs/proxy) als Binary (`/usr/local/bin/git-pkgs-proxy`, Updater prüft die Config vorher mit `proxy config test`), Metadaten in PostgreSQL (Socket + peer), Artefakte unter `/var/lib/git-pkgs-proxy` mit `max_size` 20 GB und 30 Tagen Retention, `/metrics` und `/health` auf :8080 | sun |
 | `valkey_hosts` | `valkey` | Valkey aus dem Debian-Paket, `valkey.conf` bleibt Paket-Default plus Include `conf.d/homelab.conf` (bind aus den Host-IPs, `valkey_settings`), ACL aus `host_files`, redis_exporter (:9121) | sun |
 
 Alle Binaries auf sun (blocky, node_exporter, chrony_exporter, postgres_exporter,
-redis_exporter) installiert die Hilfsrolle `update_binary`: Sie legt die Bibliothek
-`update-binary.sh`, den Wrapper `update-<name>` sowie Unit und Timer an und installiert das
+redis_exporter, traefik, git-pkgs-proxy) installiert die Hilfsrolle `update_binary`: Sie legt die Bibliothek
+`update-binary.sh`, den Wrapper `update-<name>` (liegt in `files/` der jeweiligen Rolle, z. B.
+`roles/blocky/files/update-blocky`) sowie Unit und Timer an und installiert das
 Binary nur, wenn es noch fehlt. Aktualisiert wird danach weiter wöchentlich über den Timer
 (Prüfsumme, Health-Check, Rollback). Ansible pinnt diese Versionen bewusst nicht, damit es
 nicht gegen den Updater arbeitet. Neu ist `update-node_exporter`, nach dem Muster von
@@ -145,6 +149,57 @@ sun wurde von Hand eingerichtet. Damit der erste Lauf nichts kaputt macht:
 Ab dann Änderungen an diesen Dateien in `host_files/sun/` bzw. in den Rollen machen und mit
 `site.yml` ausrollen, nicht mehr direkt auf sun.
 
+## sun: Traefik und Paket-Registry
+
+Traefik läuft auf sun als Binary (`traefik.service`, User `traefik`, nur
+`CAP_NET_BIND_SERVICE`). Config unter `/etc/traefik/`, Zertifikate in
+`/var/lib/traefik/acme.json`, Logs und Access-Log (JSON) im Journal. Weil kein Docker
+dazwischen hängt, sieht Traefik die echten Client-Adressen, die Allowlists greifen direkt.
+
+Dienste hinter Traefik stehen in `host_vars/sun/vars.yml` unter `traefik_services`:
+
+| Name | URL | Backend | Zugriff |
+|---|---|---|---|
+| `registry` | `https://registry.home.rdl.sh` | git-pkgs/proxy `127.0.0.1:8080` | `internal_networks` (VLAN 1, 10, 30) |
+| `blocky-doh` | `https://blocky.home.rdl.sh/dns-query` | Blocky HTTP `127.0.0.1:4000` | alle |
+| Dashboard | `https://traefik-sun.home.rdl.sh/dashboard/` | `api@internal` | `admin_networks` + Basic Auth |
+
+HTTP leitet jeweils pro Router auf HTTPS um, `/metrics` und `/health` sind über 80/443
+gesperrt (Block-Router).
+
+**Achtung Port 443:** Blocky hatte `ports.https: 443` (DoH mit selbstsigniertem Zertifikat).
+Das ist in `host_files/sun/etc/blocky/config.yml` auskommentiert, DoH läuft jetzt über
+Traefik mit echtem Zertifikat. DoT bleibt auf 853 bei Blocky. Die Rolle `traefik` bricht ab,
+solange ein anderer Prozess auf 80/443 lauscht. Reihenfolge beim ersten Lauf: erst
+`--tags blocky`, dann `--tags traefik`.
+
+Die Registry ([git-pkgs/proxy](https://github.com/git-pkgs/proxy)) cacht npm, PyPI, Go,
+Cargo, OCI/Docker, Debian, Helm und mehr. Config: `/etc/git-pkgs-proxy/config.yaml`, erzeugt
+aus `git_pkgs_proxy_config_base` plus `git_pkgs_proxy_config` (für Cooldown, Denylist,
+`upstream.git` usw.) und vor dem Schreiben mit `config test` geprüft. Die Datenbank
+`git_pkgs` samt gleichnamigem Benutzer legt die Rolle `postgresql` an (peer, kein
+Passwort). Nutzung, z. B.:
+
+```bash
+npm config set registry https://registry.home.rdl.sh/npm/
+pip install --index-url https://registry.home.rdl.sh/pypi/simple/ requests
+GOPROXY=https://registry.home.rdl.sh/go,direct go mod download
+```
+
+Alle Pfade zeigt die UI unter `https://registry.home.rdl.sh/ui/`.
+
+Erster Lauf:
+
+```bash
+ansible-playbook site.yml --limit sun --tags postgresql,blocky --check --diff
+ansible-playbook site.yml --limit sun --tags postgresql,blocky
+ansible-playbook site.yml --limit sun --tags traefik,git_pkgs_proxy
+```
+
+Voraussetzungen: DNS-Einträge `registry`, `traefik-sun` (beide CNAME auf sun) in
+`tofu/unifi/terraform.tfvars`, UDM-Firewall von den internen VLANs zu 10.1.0.2:80/443 und
+von Prometheus zu 10.1.0.2:8082 und :8080.
+
 ## Versionen (geprüft am 2026-10-31)
 
 | Komponente | Version | Quelle |
@@ -152,7 +207,8 @@ Ab dann Änderungen an diesen Dateien in `host_files/sun/` bzw. in den Rollen ma
 | ansible-core / ansible | 2.21.5 / 14.5.0 | PyPI |
 | community.docker / community.general / ansible.posix / community.postgresql | 5.4.0 / 13.5.0 / 2.2.2 / 4.2.0 | ansible 14.5.0 |
 | Docker CE / Compose-Plugin | 29.9.2 / 5.6.1 | download.docker.com (trixie) |
-| Traefik | v3.7.17 (v3.8.0 ist noch RC) | Docker Hub |
+| Traefik | v3.8.3 (2026-12-17, geprüft 2026-12-21); Docker-Tag in `docker_traefik` gepinnt, auf sun per `update-traefik` | GitHub Releases |
+| git-pkgs/proxy | v0.13.0 (2026-12-15, geprüft 2026-12-21), per `update-git-pkgs-proxy` | GitHub Releases |
 | Jellyfin | 12.4 (2026-10-26) | Docker Hub |
 | rebelcore/jellyfin-exporter | v1.6.0 (2026-10-26) | Docker Hub |
 | node_exporter | v1.12.1 (2026-07-14) | Docker Hub `prom/node-exporter` |

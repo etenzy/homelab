@@ -6,7 +6,7 @@ groups:
   - name: homelab-hosts
     rules:
       - alert: HostTargetDown
-        expr: up{job=~"node|nvidia-gpu|jellyfin"} == 0
+        expr: up{job=~"node|nvidia-gpu|jellyfin|traefik|git-pkgs-proxy"} == 0
         for: 5m
         labels:
           severity: critical
@@ -47,6 +47,25 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.instance }}: {{ $labels.chip }}/{{ $labels.sensor }} at {{ $value }} °C"
+
+  - name: homelab-git-pkgs-proxy
+    rules:
+      # Cache near storage.max_size (git_pkgs_proxy_storage_max_size, 20 GB on sun):
+      # LRU eviction then works constantly. Adjust the 20e9 when the limit changes.
+      - alert: GitPkgsProxyCacheFull
+        expr: proxy_cache_size_bytes{job="git-pkgs-proxy"} > 0.95 * 20e9
+        for: 1h
+        labels:
+          severity: info
+        annotations:
+          summary: "git-pkgs proxy on {{ $labels.instance }}: cache at {{ $value | humanize1024 }}B"
+
+      - alert: GitPkgsProxyStorageErrors
+        expr: increase(proxy_storage_errors_total{job="git-pkgs-proxy"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "git-pkgs proxy on {{ $labels.instance }}: storage errors"
 
   - name: homelab-jellyfin
     rules:

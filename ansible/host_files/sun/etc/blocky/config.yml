@@ -245,7 +245,7 @@ ports:
   tls: 853
   # optional: Port(s) and optional bind ip address(es) to serve HTTPS used for prometheus metrics, pprof, REST API, DoH...
   # example: [443, :443, 127.0.0.1:443, [::1]:443]
-  https: 443
+  # https: 443  # DoH now via Traefik (https://blocky.home.rdl.sh/dns-query -> :4000), Traefik needs 443
   # optional: Port(s) and optional bind ip address(es) to serve HTTP used for prometheus metrics, pprof, REST API, DoH...
   # example: [4000, :4000, 127.0.0.1:4000, [::1]:4000]
   http: 4000

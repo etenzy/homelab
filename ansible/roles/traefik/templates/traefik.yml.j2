@@ -1,14 +1,15 @@
 # {{ ansible_managed }}
-# Traefik {{ traefik_version }} on {{ inventory_hostname }}. Static: changes need a restart
-# (the role recreates the container in that case).
+# Traefik on {{ inventory_hostname }} as a native binary (systemd unit traefik.service).
+# Static: changes need a restart (the role restarts the unit in that case).
 global:
   checkNewVersion: false
   sendAnonymousUsage: false
 
 log:
-  level: INFO
+  level: {{ traefik_log_level }}
 
-# JSON to stdout: check client IPs (ClientHost), later Loki.
+# JSON to stdout -> journald (journalctl -u traefik). Clients connect directly,
+# so ClientHost is the real client address.
 accessLog:
   format: json
 
@@ -35,13 +36,13 @@ entryPoints:
       tls:
         certResolver: dnsrdl
   metrics:
-    address: ":8082"
+    address: ":{{ traefik_metrics_port }}"
 
 certificatesResolvers:
   dnsrdl:
     acme:
       email: {{ acme_email }}
-      storage: /etc/traefik/acme.json
+      storage: {{ traefik_state_dir }}/acme.json
       dnsChallenge:
         provider: cloudflare
         resolvers: ["1.1.1.1:53", "1.0.0.1:53"]
@@ -49,12 +50,8 @@ certificatesResolvers:
           delayBeforeChecks: 30s
 
 providers:
-  docker:
-    exposedByDefault: false
-    # Required for containers in several networks (otherwise gateway timeout).
-    network: {{ traefik_network.name }}
   file:
-    directory: /etc/traefik/dynamic
+    directory: {{ traefik_config_dir }}/dynamic
     watch: true
 
 metrics:

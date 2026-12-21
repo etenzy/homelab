@@ -1,7 +1,8 @@
 ---
 # Called per tool via include_role with update_binary_tool set, e.g.
 #   update_binary_tool:
-#     name: chrony_exporter                 # wrapper files/update-<name> must exist
+#     name: chrony_exporter                 # wrapper files/update-<name> in the CALLING role
+#     wrapper: /path/to/update-<name>       # optional, overrides that location
 #     repo: SuperQ/chrony_exporter          # for the unit's Documentation=
 #     after: chrony.service                 # optional, extra After= for the update unit
 #     on_calendar: Sun 04:00                # optional

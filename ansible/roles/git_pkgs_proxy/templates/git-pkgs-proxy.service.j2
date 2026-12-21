@@ -1,0 +1,37 @@
+# {{ ansible_managed }}
+[Unit]
+Description=git-pkgs proxy (caching package registry proxy)
+Documentation=https://github.com/git-pkgs/proxy
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+User={{ git_pkgs_proxy_user }}
+Group={{ git_pkgs_proxy_user }}
+ExecStart=/usr/local/bin/git-pkgs-proxy serve -c {{ git_pkgs_proxy_config_dir }}/config.yaml
+# Reloads denylist, cooldown and upstream credentials without a restart.
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+MemoryMax={{ git_pkgs_proxy_memory_max }}
+
+# Artifacts and git cache.
+StateDirectory={{ git_pkgs_proxy_data_dir | basename }}
+StateDirectoryMode=0750
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

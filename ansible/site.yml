@@ -1,6 +1,6 @@
 ---
 # Homelab: one playbook for all hosts. Roles are assigned via inventory groups.
-#   ansible-playbook site.yml --limit mars        # one host
+#   ansible-playbook site.yml --limit sun         # one host
 #   ansible-playbook site.yml --tags traefik      # one role on all its hosts
 - name: Base system
   hosts: debian_hosts
@@ -43,6 +43,19 @@
   roles:
     - { role: valkey, tags: [valkey] }
 
+# After blocky: Traefik needs port 443, which Blocky held for DoH.
+- name: Traefik as binary (hosts without Docker)
+  hosts: traefik_hosts:!docker_hosts
+  become: true
+  roles:
+    - { role: traefik, tags: [traefik] }
+
+- name: Package registry proxy (git-pkgs/proxy)
+  hosts: git_pkgs_proxy_hosts
+  become: true
+  roles:
+    - { role: git_pkgs_proxy, tags: [git_pkgs_proxy] }
+
 - name: NVIDIA GPU
   hosts: gpu_hosts
   become: true
@@ -54,16 +67,16 @@
   become: true
   roles:
     - { role: docker, tags: [docker] }
-    - { role: monitoring, tags: [monitoring] }
+    - { role: docker_monitoring, tags: [monitoring, docker_monitoring] }
 
-- name: Traefik
-  hosts: traefik_hosts
+- name: Traefik in Docker
+  hosts: traefik_hosts:&docker_hosts
   become: true
   roles:
-    - { role: traefik, tags: [traefik] }
+    - { role: docker_traefik, tags: [traefik, docker_traefik] }
 
 - name: Jellyfin
   hosts: jellyfin_hosts
   become: true
   roles:
-    - { role: jellyfin, tags: [jellyfin] }
+    - { role: docker_jellyfin, tags: [jellyfin, docker_jellyfin] }

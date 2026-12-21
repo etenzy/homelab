@@ -12,15 +12,10 @@ dns_records = {
   sun_aaaa           = { name = "sun", type = "AAAA", value = "fd00:10:1::2", ttl = "5m" }
   time_cname         = { name = "time", type = "CNAME", value = "sun", ttl = "5m" }
   blocky_cname       = { name = "blocky", type = "CNAME", value = "sun", ttl = "5m" }
+  registry_cname     = { name = "registry", type = "CNAME", value = "sun", ttl = "5m" }
+  traefik_sun_cname  = { name = "traefik-sun", type = "CNAME", value = "sun", ttl = "5m" }
   synology_a         = { name = "synology", type = "A", value = "10.73.10.2", ttl = "5m" }
   synology_aaaa      = { name = "synology", type = "AAAA", value = "fd00:10:73:10::2", ttl = "5m" }
-  earth_a            = { name = "earth", type = "A", value = "10.73.10.3", ttl = "5m" }
-  earth_aaaa         = { name = "earth", type = "AAAA", value = "fd00:10:73:10::3", ttl = "5m" }
-  prometheus_cname   = { name = "prometheus", type = "CNAME", value = "earth", ttl = "5m" }
-  alertmanager_cname = { name = "alertmanager", type = "CNAME", value = "earth", ttl = "5m" }
-  grafana_cname      = { name = "grafana", type = "CNAME", value = "earth", ttl = "5m" }
-  jellyfin_cname     = { name = "jellyfin", type = "CNAME", value = "earth", ttl = "5m" }
-  seerr_cname        = { name = "seerr", type = "CNAME", value = "earth", ttl = "5m" }
 }
 
 # DNAT rules (e.g. the Blocky port 53 redirect). Take network names and fields from the

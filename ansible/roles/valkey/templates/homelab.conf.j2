@@ -2,7 +2,7 @@
 # Included at the end of {{ valkey_config }}: values here override the defaults.
 bind {{ valkey_bind | join(' ') }}
 port {{ valkey_port }}
-{% if valkey_aclfile_src is file %}
+{% if valkey_users | length > 0 or valkey_aclfile_src is file %}
 aclfile {{ valkey_aclfile }}
 {% endif %}
 {% for key, value in valkey_settings.items() %}

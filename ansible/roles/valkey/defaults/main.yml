@@ -1,8 +1,8 @@
 ---
 # Valkey from the Debian package. valkey.conf stays the package default; the role
 # only appends an include line, and everything homelab-specific goes into
-# conf.d/homelab.conf (read last, so it wins). The ACL file comes from host_files
-# (vault-encrypted, contains password hashes).
+# conf.d/homelab.conf (read last, so it wins). The ACL file is generated from
+# valkey_users; without users it is copied from host_files (vault-encrypted).
 valkey_package: valkey-server
 valkey_service: valkey-server
 valkey_config: /etc/valkey/valkey.conf
@@ -13,9 +13,20 @@ valkey_bind: "{{ ['127.0.0.1', '-::1'] + (host_addresses | default([]) | map('re
 valkey_port: 6379
 valkey_aclfile: /etc/valkey/users.acl
 valkey_aclfile_src: "{{ host_files_dir }}{{ valkey_aclfile }}"
+# ACL users for valkey_aclfile: [{ name, rules }]. Passwords come from
+# vault_valkey_passwords (name: password), the file only holds their SHA-256.
+# rules are Valkey ACL rules after "reset on #<hash>", e.g. "~* &* +@all".
+# Non-empty list: the default user is disabled (valkey_default_user_rules), so
+# every client has to log in, and "user" lines in valkey.conf are removed
+# (Valkey refuses to start with users in valkey.conf and an aclfile).
+valkey_users: []
+valkey_passwords: "{{ vault_valkey_passwords | default({}) }}"
+valkey_default_user_rules: reset off resetpass resetkeys resetchannels -@all
 # Further settings for homelab.conf, e.g. { maxmemory: 256mb, maxmemory-policy: allkeys-lru }
 valkey_settings: {}
 
-# redis_exporter: env file with REDIS_ADDR / REDIS_USER / REDIS_PASSWORD from host_files.
+# redis_exporter: env file with REDIS_ADDR / REDIS_USER / REDIS_PASSWORD. Generated
+# when redis_exporter_user has a password in valkey_passwords, else from host_files.
 redis_exporter_port: 9121
+redis_exporter_user: redis_exporter
 redis_exporter_env_src: "{{ host_files_dir }}/etc/redis_exporter/redis_exporter"

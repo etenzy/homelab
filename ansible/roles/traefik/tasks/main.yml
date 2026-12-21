@@ -1,48 +1,135 @@
 ---
-- name: Directories
-  ansible.builtin.file:
-    path: "{{ stacks_dir }}/traefik/{{ item }}"
-    state: directory
-    mode: "0750"
-  loop: [config, config/dynamic]
+# Ports 80/443 must be free (or already Traefik's). Blocky, for example, serves
+# DoH on 443 when ports.https is set in its config.
+- name: Ports 80 and 443 are free or held by traefik
+  ansible.builtin.command: ss -H -ltnp '( sport = :80 or sport = :443 )'
+  register: traefik_port_owners
+  changed_when: false
+  check_mode: false
 
-- name: Compose, .env and static configuration
-  ansible.builtin.template:
-    src: "{{ item.src }}"
-    dest: "{{ stacks_dir }}/traefik/{{ item.dest }}"
-    mode: "{{ item.mode | default('0644') }}"
-  loop:
-    - { src: compose.yml.j2, dest: compose.yml }
-    - { src: env.j2, dest: .env, mode: "0600" }
-    - { src: traefik.yml.j2, dest: config/traefik.yml }
-  register: traefik_static
+- name: No other process listens on 80 or 443
+  ansible.builtin.assert:
+    that: traefik_port_owners.stdout_lines | reject('search', '"traefik"') | list | length == 0
+    fail_msg: >-
+      Another process listens on 80/443: {{ traefik_port_owners.stdout_lines
+      | reject('search', '"traefik"') | list }}. Free the port first (Blocky: drop
+      ports.https from its config, DoH then goes through Traefik).
+    quiet: true
+  # Check mode: the blocky play before only pretends to free the port.
+  ignore_errors: "{{ ansible_check_mode }}"
 
-# Traefik reloads the dynamic configuration live, no restart needed.
-- name: Dynamic configuration
+- name: Group traefik
+  ansible.builtin.group:
+    name: traefik
+    system: true
+
+- name: User traefik
+  ansible.builtin.user:
+    name: traefik
+    group: traefik
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ traefik_state_dir }}"
+    create_home: false
+
+# Check mode: the user and directories this run would create do not exist yet,
+# so the files below them cannot be checked either.
+- name: Configuration
+  ignore_errors: "{{ ansible_check_mode }}"
+  block:
+    - name: Directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: traefik
+        mode: "0750"
+      loop:
+        - "{{ traefik_config_dir }}"
+        - "{{ traefik_config_dir }}/dynamic"
+
+    - name: Static configuration
+      ansible.builtin.template:
+        src: traefik.yml.j2
+        dest: "{{ traefik_config_dir }}/traefik.yml"
+        owner: root
+        group: traefik
+        mode: "0640"
+      notify: Restart traefik
+
+    # Read by systemd (root) before dropping privileges, not by the traefik user.
+    - name: Environment (Cloudflare token)
+      ansible.builtin.template:
+        src: env.j2
+        dest: "{{ traefik_config_dir }}/traefik.env"
+        owner: root
+        group: root
+        mode: "0600"
+      notify: Restart traefik
+
+    - name: Dashboard password file
+      ansible.builtin.copy:
+        dest: "{{ traefik_config_dir }}/dashboard.htpasswd"
+        content: "{{ traefik_dashboard_user }}:{{ traefik_dashboard_htpasswd_hash }}\n"
+        owner: root
+        group: traefik
+        mode: "0640"
+
+    # Traefik reloads the dynamic configuration live, no restart needed.
+    - name: Dynamic configuration
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "{{ traefik_config_dir }}/dynamic/{{ item }}"
+        owner: root
+        group: traefik
+        mode: "0640"
+      loop: [middlewares.yml, block-paths.yml, dashboard.yml]
+
+    - name: Dynamic configuration per service
+      ansible.builtin.template:
+        src: service.yml.j2
+        dest: "{{ traefik_config_dir }}/dynamic/{{ item.name }}.yml"
+        owner: root
+        group: traefik
+        mode: "0640"
+      loop: "{{ traefik_services }}"
+      loop_control:
+        label: "{{ item.name }} ({{ item.host }})"
+
+- name: Unit
   ansible.builtin.template:
-    src: "{{ item }}.j2"
-    dest: "{{ stacks_dir }}/traefik/config/dynamic/{{ item }}"
+    src: traefik.service.j2
+    dest: /etc/systemd/system/traefik.service
     mode: "0644"
-  loop: [middlewares.yml, block-paths.yml, dashboard.yml]
+  notify: Restart traefik
 
-- name: Dashboard password file
-  ansible.builtin.copy:
-    dest: "{{ stacks_dir }}/traefik/config/dashboard.htpasswd"
-    content: "{{ traefik_dashboard_user }}:{{ traefik_dashboard_htpasswd_hash }}\n"
-    mode: "0600"
+- name: Binary and updater
+  ansible.builtin.include_role:
+    name: update_binary
+  vars:
+    update_binary_tool:
+      name: traefik
+      repo: traefik/traefik
+      env:
+        TRAEFIK_MAJOR: "{{ traefik_major }}"
+        PING_URL: "http://127.0.0.1:{{ traefik_metrics_port }}/ping"
 
-- name: File acme.json (an existing file is kept)
-  ansible.builtin.file:
-    path: "{{ stacks_dir }}/traefik/config/acme.json"
-    state: touch
-    mode: "0600"
-    modification_time: preserve
-    access_time: preserve
+- name: Run handlers now
+  ansible.builtin.meta: flush_handlers
 
-- name: Start stack
-  community.docker.docker_compose_v2:
-    project_src: "{{ stacks_dir }}/traefik"
-    pull: missing
-    recreate: "{{ 'always' if traefik_static.changed else 'auto' }}"
-    wait: true
-    wait_timeout: 120
+- name: Traefik is running
+  ansible.builtin.systemd_service:
+    name: traefik
+    enabled: true
+    state: started
+  # Check mode: units/binaries this run would create do not exist yet.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Traefik answers /ping
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ traefik_metrics_port }}/ping"
+  register: traefik_ping
+  retries: 10
+  delay: 3
+  until: traefik_ping.status == 200
+  when: not ansible_check_mode

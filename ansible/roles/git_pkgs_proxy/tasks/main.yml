@@ -1,0 +1,79 @@
+---
+- name: Group {{ git_pkgs_proxy_user }}
+  ansible.builtin.group:
+    name: "{{ git_pkgs_proxy_user }}"
+    system: true
+
+- name: User {{ git_pkgs_proxy_user }}
+  ansible.builtin.user:
+    name: "{{ git_pkgs_proxy_user }}"
+    group: "{{ git_pkgs_proxy_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ git_pkgs_proxy_data_dir }}"
+    create_home: false
+
+- name: Binary and updater
+  ansible.builtin.include_role:
+    name: update_binary
+  vars:
+    update_binary_tool:
+      name: git-pkgs-proxy
+      repo: git-pkgs/proxy
+      env:
+        CONFIG: "{{ git_pkgs_proxy_config_dir }}/config.yaml"
+        HEALTH_URL: "http://127.0.0.1:{{ git_pkgs_proxy_port }}/health"
+        # Not below the StateDirectory, which belongs to the service user.
+        BACKUP_DIR: /var/lib/update-binary/git-pkgs-proxy
+
+# Check mode: user, directory and binary this run would create do not exist yet.
+- name: Configuration
+  ignore_errors: "{{ ansible_check_mode }}"
+  block:
+    - name: Config directory
+      ansible.builtin.file:
+        path: "{{ git_pkgs_proxy_config_dir }}"
+        state: directory
+        owner: root
+        group: "{{ git_pkgs_proxy_user }}"
+        mode: "0750"
+
+    - name: Config (validated with the installed binary)
+      ansible.builtin.copy:
+        content: |
+          # Managed by Ansible (roles/git_pkgs_proxy), local changes are overwritten.
+          # git-pkgs/proxy on {{ inventory_hostname }}, https://{{ git_pkgs_proxy_host }}
+          {{ git_pkgs_proxy_config_base | combine(git_pkgs_proxy_config, recursive=true) | to_nice_yaml(indent=2, sort_keys=false) }}
+        dest: "{{ git_pkgs_proxy_config_dir }}/config.yaml"
+        owner: root
+        group: "{{ git_pkgs_proxy_user }}"
+        mode: "0640"
+        validate: /usr/local/bin/git-pkgs-proxy config test --quiet -c %s
+      notify: Restart git-pkgs-proxy
+
+- name: Unit
+  ansible.builtin.template:
+    src: git-pkgs-proxy.service.j2
+    dest: /etc/systemd/system/git-pkgs-proxy.service
+    mode: "0644"
+  notify: Restart git-pkgs-proxy
+
+- name: Run handlers now
+  ansible.builtin.meta: flush_handlers
+
+- name: Service is running
+  ansible.builtin.systemd_service:
+    name: git-pkgs-proxy
+    enabled: true
+    state: started
+  # Check mode: units/binaries this run would create do not exist yet.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Proxy is healthy (database and storage)
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ git_pkgs_proxy_port }}/health"
+  register: git_pkgs_proxy_health
+  retries: 10
+  delay: 3
+  until: git_pkgs_proxy_health.status == 200
+  when: not ansible_check_mode

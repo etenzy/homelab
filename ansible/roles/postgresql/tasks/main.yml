@@ -90,19 +90,6 @@
   # Check mode: units/binaries this run would create do not exist yet.
   ignore_errors: "{{ ansible_check_mode }}"
 
-# --- Databases -------------------------------------------------------------------
-- name: Databases
-  community.postgresql.postgresql_db:
-    name: "{{ item.name }}"
-    owner: "{{ item.owner | default(omit) }}"
-    state: "{{ item.state | default('present') }}"
-    login_unix_socket: /run/postgresql
-  become: true
-  become_user: postgres
-  loop: "{{ postgresql_databases }}"
-  loop_control:
-    label: "{{ item.name }}"
-
 # --- Users -----------------------------------------------------------------------
 - name: Users
   community.postgresql.postgresql_user:
@@ -118,6 +105,20 @@
   loop_control:
     label: "{{ item.name }}"
   no_log: "{{ item.name in postgresql_passwords }}"
+
+# --- Databases -------------------------------------------------------------------
+# After the users: a new database may be owned by a user created just above.
+- name: Databases
+  community.postgresql.postgresql_db:
+    name: "{{ item.name }}"
+    owner: "{{ item.owner | default(omit) }}"
+    state: "{{ item.state | default('present') }}"
+    login_unix_socket: /run/postgresql
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_databases }}"
+  loop_control:
+    label: "{{ item.name }}"
 
 - name: Role memberships
   community.postgresql.postgresql_membership:

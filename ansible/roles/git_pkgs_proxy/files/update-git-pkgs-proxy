@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+#
+# update-git-pkgs-proxy — auto-updater for the git-pkgs/proxy binary
+# (caching package registry proxy), installed as /usr/local/bin/git-pkgs-proxy.
+#
+#   Thin wrapper around update-binary.sh. Validates the existing config with
+#   the NEW binary ("proxy config test") before installing. Health = /health
+#   answers 200 (database and storage reachable).
+#
+#   Usage:
+#     update-git-pkgs-proxy                    update if a newer release exists
+#     update-git-pkgs-proxy --check            report only, change nothing
+#     update-git-pkgs-proxy --dry-run          download + verify + validate, install nothing
+#     update-git-pkgs-proxy --force            reinstall even if already current
+#     update-git-pkgs-proxy --version 0.13.0   pin a specific version
+#     update-git-pkgs-proxy --no-validate      skip the config pre-flight (not recommended)
+#     update-git-pkgs-proxy --no-restart       install only, leave the unit alone
+#
+#   Exit codes: 0 ok / nothing to do, 1 error, 2 update available (--check only)
+#
+# NAME, CHECKSUMS and friends are read by update-binary.sh.
+# shellcheck disable=SC2034
+set -euo pipefail
+
+# shellcheck source=/dev/null
+. "${UPDATE_BINARY_LIB:-/usr/local/lib/update-binary/update-binary.sh}"
+
+NAME=git-pkgs-proxy
+REPO="${REPO:-git-pkgs/proxy}"
+CHECKSUMS=checksums.txt
+CONFIG="${CONFIG:-/etc/git-pkgs-proxy/config.yaml}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/health}"
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-60}"
+DO_VALIDATE=1
+
+# GoReleaser, Linux builds for amd64 and arm64 only.
+map_arch() {
+  local m; m="$(uname -m)"
+  case "$m" in
+    x86_64|amd64)  echo "amd64" ;;
+    aarch64|arm64) echo "arm64" ;;
+    *)             die "upstream publishes no Linux build for ${m}; build from source instead" ;;
+  esac
+}
+
+# No "v" in the file name; the archive has the binary "proxy" at its root.
+asset_name()   { echo "proxy_${1}_linux_${2}.tar.gz"; }
+asset_binary() { echo "proxy"; }
+
+# proxy 0.13.0 (d584c60...)
+binary_version() { "$1" --version 2>&1 | head -1 | awk '{print $2}'; }
+
+# /health checks database and storage: 200 healthy, 503 not. There is no
+# build_info metric, so the version itself cannot be checked here.
+health_check() { curl --silent --fail --max-time 15 --output /dev/null "$HEALTH_URL"; }
+
+extra_arg() {
+  case "$1" in
+    --no-validate) DO_VALIDATE=0 ;;
+    *)             return 1 ;;
+  esac
+}
+
+# The proxy rejects unknown keys at startup. Checking the EXISTING config with
+# the NEW binary turns a crash-looping unit into "nothing happened".
+preflight() {
+  local new_bin="$1" target="$2" out
+  if (( ! DO_VALIDATE )); then
+    warn "--no-validate given; installing without checking the config against v${target}"
+    return 0
+  fi
+  if [[ ! -r "$CONFIG" ]]; then
+    warn "config ${CONFIG} not readable — skipping the pre-flight validation"
+    return 0
+  fi
+  info "validating ${CONFIG} against v${target}"
+  if ! out="$("$new_bin" config test --quiet -c "$CONFIG" 2>&1)"; then
+    printf '%s\n' "$out" >&2
+    die "v${target} rejects the current configuration — nothing was installed. Fix the config, or pin the working version with --version ${CURRENT:-<old>}."
+  fi
+  info "configuration accepted by v${target}"
+}
+
+update_binary_main "$@"

@@ -20,6 +20,24 @@
     mode: "0640"
   notify: Restart valkey
 
+- name: Every ACL user has a password in vault_valkey_passwords
+  ansible.builtin.assert:
+    that: valkey_users | map(attribute='name') | difference(valkey_passwords.keys()) | length == 0
+    fail_msg: >-
+      No password in vault_valkey_passwords for:
+      {{ valkey_users | map(attribute='name') | difference(valkey_passwords.keys()) | join(', ') }}
+    quiet: true
+
+- name: ACL file from valkey_users
+  ansible.builtin.template:
+    src: users.acl.j2
+    dest: "{{ valkey_aclfile }}"
+    owner: valkey
+    group: valkey
+    mode: "0640"
+  when: valkey_users | length > 0
+  notify: Restart valkey
+
 - name: ACL file from host_files
   ansible.builtin.copy:
     src: "{{ valkey_aclfile_src }}"
@@ -27,8 +45,18 @@
     owner: valkey
     group: valkey
     mode: "0640"
-  when: valkey_aclfile_src is file
+  when: valkey_users | length == 0 and valkey_aclfile_src is file
   no_log: true
+  notify: Restart valkey
+
+# Users written into valkey.conf (ACL SAVE/CONFIG REWRITE without aclfile) clash
+# with aclfile: Valkey would not start.
+- name: No ACL users in the package config
+  ansible.builtin.lineinfile:
+    path: "{{ valkey_config }}"
+    regexp: '^user\s'
+    state: absent
+  when: valkey_users | length > 0 or valkey_aclfile_src is file
   notify: Restart valkey
 
 # Last line of the package config, so the include overrides everything above.
@@ -64,6 +92,17 @@
     state: directory
     mode: "0755"
 
+- name: Env file with the ACL user (contains the password)
+  ansible.builtin.template:
+    src: redis_exporter.env.j2
+    dest: /etc/redis_exporter/redis_exporter
+    owner: root
+    group: redis_exporter
+    mode: "0640"
+  when: redis_exporter_user in valkey_passwords
+  no_log: true
+  notify: Restart redis_exporter
+
 - name: Env file from host_files (contains the password)
   ansible.builtin.copy:
     src: "{{ redis_exporter_env_src }}"
@@ -71,7 +110,7 @@
     owner: root
     group: redis_exporter
     mode: "0640"
-  when: redis_exporter_env_src is file
+  when: redis_exporter_user not in valkey_passwords and redis_exporter_env_src is file
   no_log: true
   notify: Restart redis_exporter
 

@@ -36,5 +36,5 @@ http:
 
     dashboard-auth:
       basicAuth:
-        usersFile: /etc/traefik/dashboard.htpasswd
+        usersFile: {{ traefik_config_dir }}/dashboard.htpasswd
         removeHeader: true

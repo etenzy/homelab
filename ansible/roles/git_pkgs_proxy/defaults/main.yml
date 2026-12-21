@@ -1,0 +1,49 @@
+---
+# git-pkgs/proxy: caching proxy for package registries (npm, PyPI, Go, Cargo,
+# OCI, Debian, ...), binary with systemd. Version: latest release via
+# update-git-pkgs-proxy (weekly timer), not pinned here.
+git_pkgs_proxy_user: git_pkgs      # OS user = PostgreSQL role (peer auth)
+git_pkgs_proxy_db: git_pkgs
+git_pkgs_proxy_host: "registry.{{ home_domain }}"
+git_pkgs_proxy_port: 8080
+# All addresses, like the exporters: Prometheus scrapes /metrics directly
+# (Traefik's block router hides /metrics and /health on web/websecure).
+git_pkgs_proxy_listen: ":{{ git_pkgs_proxy_port }}"
+git_pkgs_proxy_config_dir: /etc/git-pkgs-proxy
+git_pkgs_proxy_data_dir: /var/lib/git-pkgs-proxy
+# Go sets its memory limit from the cgroup; the apu3 shares 4 GB with PostgreSQL and Valkey.
+git_pkgs_proxy_memory_max: 1G
+
+# Cache limits. max_size counts artifacts and cached metadata.
+git_pkgs_proxy_storage_max_size: 20GB
+git_pkgs_proxy_retention: 30d
+git_pkgs_proxy_keep_latest: 2
+git_pkgs_proxy_metadata_retention: 90d
+
+# config.yaml = git_pkgs_proxy_config_base, recursively merged with
+# git_pkgs_proxy_config (host_vars) for everything else: cooldown, denylist,
+# upstream.git, mirror, ... Keys: config.example.yaml / docs/configuration.md
+# upstream. Unknown keys stop the proxy, the role validates before writing.
+git_pkgs_proxy_config: {}
+git_pkgs_proxy_config_base:
+  listen: "{{ git_pkgs_proxy_listen }}"
+  base_url: "https://{{ git_pkgs_proxy_host }}"
+  # Clients come through Traefik on this host, which sets X-Forwarded-For.
+  trust_forwarded_for: true
+  metadata_rewrite_cache_size: 64MB
+  storage:
+    url: "file://{{ git_pkgs_proxy_data_dir }}/artifacts"
+    max_size: "{{ git_pkgs_proxy_storage_max_size }}"
+    retention:
+      default: "{{ git_pkgs_proxy_retention }}"
+      keep_latest: "{{ git_pkgs_proxy_keep_latest }}"
+      metadata: "{{ git_pkgs_proxy_metadata_retention }}"
+  database:
+    driver: postgres
+    # Unix socket + peer auth: no password anywhere.
+    url: "postgres:///{{ git_pkgs_proxy_db }}?host=/run/postgresql&user={{ git_pkgs_proxy_user }}&sslmode=disable"
+  git:
+    cache_dir: "{{ git_pkgs_proxy_data_dir }}/git"
+  log:
+    level: info
+    format: json

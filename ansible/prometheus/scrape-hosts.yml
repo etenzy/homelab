@@ -1,7 +1,8 @@
 # For prometheus.yml on earth, under scrape_configs.
 # One target per Ansible-managed host and exporter. Add new hosts here when they
 # join the corresponding inventory group (docker_hosts -> node, gpu_hosts -> nvidia-gpu,
-# jellyfin_hosts -> jellyfin, traefik_hosts -> traefik).
+# jellyfin_hosts -> jellyfin, traefik_hosts -> traefik,
+# git_pkgs_proxy_hosts -> git-pkgs-proxy).
 #
 # mars replaces the targets nvidia_gpu_exporter:9835 and jellyfin-exporter:9594 on earth.
 # The traefik job is earth's existing job with a second static_config, so the
@@ -32,3 +33,13 @@
         labels: { instance: earth.home.rdl.sh }
       - targets: ["mars.home.rdl.sh:8082"]
         labels: { instance: mars.home.rdl.sh }
+      # sun: native Traefik (role traefik). UDM: allow Prometheus -> 10.1.0.2:8082.
+      - targets: ["sun.home.rdl.sh:8082"]
+        labels: { instance: sun.home.rdl.sh }
+
+  # git-pkgs/proxy on sun (role git_pkgs_proxy), metrics prefixed proxy_.
+  # UDM: allow Prometheus -> 10.1.0.2:8080. Dashboard: deploy/grafana/git-pkgs-proxy.json upstream.
+  - job_name: git-pkgs-proxy
+    static_configs:
+      - targets: ["sun.home.rdl.sh:8080"]
+        labels: { instance: sun.home.rdl.sh }

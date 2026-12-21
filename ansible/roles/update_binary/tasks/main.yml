@@ -11,7 +11,7 @@
 
 - name: Updater wrapper for {{ update_binary_tool.name }}
   ansible.builtin.copy:
-    src: update-{{ update_binary_tool.name }}
+    src: "{{ update_binary_tool.wrapper | default(ansible_parent_role_paths[0] ~ '/files/update-' ~ update_binary_tool.name) }}"
     dest: /usr/local/sbin/update-{{ update_binary_tool.name }}
     mode: "0755"
 

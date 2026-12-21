@@ -1,0 +1,10 @@
+---
+# Static configuration, environment or unit changed. Dynamic files need no
+# restart, Traefik watches the directory.
+- name: Restart traefik
+  ansible.builtin.systemd_service:
+    name: traefik
+    state: restarted
+    daemon_reload: true
+  # Check mode: units/binaries this run would create do not exist yet.
+  ignore_errors: "{{ ansible_check_mode }}"

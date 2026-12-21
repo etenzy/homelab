@@ -19,3 +19,5 @@ __pycache__/
 *.agekey
 *.agekey.*
 /private/
+# Talos secrets (cluster CA, keys, tokens)
+talos/talos-secrets.yaml

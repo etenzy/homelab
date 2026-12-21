@@ -14,7 +14,8 @@
 #   Variables (required):
 #     NAME        short name, e.g. "redis_exporter"; derives all defaults below
 #     REPO        GitHub "owner/repo"
-#     CHECKSUMS   file name of the checksum list in the release
+#     CHECKSUMS   file name of the checksum list in the release (or define
+#                 checksums_name, see below)
 #   Variables (optional, default in brackets; a drop-in /etc/default/update-$NAME
 #   and the environment can override them):
 #     BIN_PATH [/usr/local/bin/$NAME]   SERVICE [$NAME.service]
@@ -32,6 +33,9 @@
 #     preflight NEW_BIN VERSION  run after the smoke test, before anything is
 #                                installed; die to abort
 #     extra_arg ARG              handle a wrapper-specific flag; return 0 if consumed
+#     checksums_name VERSION     file name of the checksum list, for projects that put
+#                                the version into it (traefik_v3.8.3_checksums.txt);
+#                                replaces CHECKSUMS
 #
 #   Exit codes: 0 ok / nothing to do, 1 error, 2 update available (--check only)
 
@@ -164,9 +168,11 @@ prune_backups() {
 # ------------------------------------------------------------------- main logic
 update_binary_main() {
   local f
-  for f in NAME REPO CHECKSUMS; do
+  for f in NAME REPO; do
     [[ -n "${!f:-}" ]] || die "wrapper bug: ${f} is not set"
   done
+  [[ -n "${CHECKSUMS:-}" ]] || declare -F checksums_name >/dev/null \
+    || die "wrapper bug: neither CHECKSUMS nor checksums_name is set"
   for f in map_arch asset_name asset_binary binary_version health_check; do
     declare -F "$f" >/dev/null || die "wrapper bug: function ${f} is not defined"
   done
@@ -253,6 +259,9 @@ update_binary_main() {
   trap 'rm -rf "$workdir"; if [[ -n "${STAGED:-}" ]]; then rm -f "$STAGED"; fi' EXIT
 
   asset="$(asset_name "$TARGET" "$arch")"
+  if declare -F checksums_name >/dev/null; then
+    CHECKSUMS="$(checksums_name "$TARGET")"
+  fi
   base="https://github.com/${REPO}/releases/download/v${TARGET}"
 
   info "downloading ${asset}"

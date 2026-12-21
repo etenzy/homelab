@@ -1,9 +1,27 @@
 ---
-traefik_version: v3.7.17                 # v3.8.0 is still an RC (checked 2026-10-31)
+# Traefik as a native binary with systemd (hosts without Docker, e.g. sun).
+# Version: latest release via update-traefik (weekly timer), not pinned here.
+# The updater refuses a new major version (TRAEFIK_MAJOR), v4 needs a deliberate
+# config review first.
+traefik_major: 3
 acme_email: "{{ vault_acme_email }}"
 traefik_dashboard_host: "traefik-{{ inventory_hostname }}.{{ home_domain }}"
 traefik_dashboard_user: "{{ admin_user }}"
 traefik_dashboard_htpasswd_hash: "{{ vault_traefik_dashboard_htpasswd_hash }}"
 traefik_dashboard_allow: "{{ admin_networks }}"
-traefik_metrics_port: 8082               # published on the host for Prometheus
-prometheus_host: earth
+traefik_metrics_port: 8082               # metrics + /ping, scraped by Prometheus on {{ prometheus_host }}
+traefik_log_level: INFO
+
+traefik_config_dir: /etc/traefik
+traefik_state_dir: /var/lib/traefik       # acme.json
+
+# Backends on this host or elsewhere, one file per entry in
+# /etc/traefik/dynamic/<name>.yml (templates/service.yml.j2). Keys:
+#   name:          file and router name
+#   host:          Host() of the router, gets its own certificate
+#   url:           backend, e.g. http://127.0.0.1:8080
+#   path_prefixes: optional, only these paths are routed (default: everything)
+#   allow:         optional, ipAllowList source ranges
+#   http:          optional, true = also serve plain HTTP instead of redirecting
+#   middlewares:   optional, extra middlewares (e.g. something@file)
+traefik_services: []

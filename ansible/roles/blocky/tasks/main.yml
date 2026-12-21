@@ -56,6 +56,17 @@
     loop_var: blocky_list_dir
   when: (host_files_dir ~ blocky_list_dir) is directory
 
+- name: Config from host_files has a top-level redis key for the credentials
+  ansible.builtin.assert:
+    that:
+      - lookup('ansible.builtin.file', blocky_config_src) is regex('(?m)^redis:[ \\t]*$')
+      - lookup('ansible.builtin.file', blocky_config_src) is not regex('(?m)^[ \\t]+password:')
+    fail_msg: >-
+      {{ blocky_config_src }} needs a top-level "redis:" key and no password line
+      (the role adds username/password for {{ blocky_redis_user }}).
+    quiet: true
+  when: blocky_redis_password | length > 0
+
 - name: Config (validated with the installed binary)
   ansible.builtin.copy:
     src: "{{ blocky_config_src }}"
@@ -64,6 +75,24 @@
     group: blocky
     mode: "0640"
     validate: /usr/local/bin/blocky validate --config %s
+  when: blocky_redis_password | length == 0
+  notify: Restart blocky
+
+# Same file plus username/password under "redis:". The YAML double quotes turn
+# \n and \t into real characters before Jinja sees them; escapes inside a
+# folded block would reach the file literally. No diff: it would print the password.
+- name: Config with Valkey credentials (validated with the installed binary)
+  ansible.builtin.copy:
+    content: "{{ lookup('ansible.builtin.file', blocky_config_src)
+      | regex_replace('(?m)^redis:[ \t]*$',
+        'redis:\n  username: ' ~ blocky_redis_user ~ '\n  password: ' ~ (blocky_redis_password | to_json)) }}\n"
+    dest: /etc/blocky/config.yml
+    owner: root
+    group: blocky
+    mode: "0640"
+    validate: /usr/local/bin/blocky validate --config %s
+  when: blocky_redis_password | length > 0
+  diff: false
   notify: Restart blocky
 
 - name: Unit

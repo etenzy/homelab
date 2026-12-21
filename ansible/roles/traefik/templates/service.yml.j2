@@ -1,0 +1,43 @@
+# {{ ansible_managed }}
+# {{ item.name }}: https://{{ item.host }} -> {{ item.url }}
+{% set paths = item.path_prefixes | default([]) %}
+{% set rule = 'Host(`' ~ item.host ~ '`)' ~ ((' && (' ~ (paths | map('regex_replace', '^(.*)$', 'PathPrefix(`\\1`)') | join(' || ')) ~ ')') if paths else '') %}
+{% set mws = (['' ~ item.name ~ '-allowlist'] if item.allow is defined else []) + item.middlewares | default([]) %}
+http:
+  routers:
+    {{ item.name }}:
+      entryPoints: [websecure]
+      rule: {{ rule }}
+      service: {{ item.name }}
+{% if mws %}
+      middlewares: [{{ mws | join(', ') }}]
+{% endif %}
+
+    {{ item.name }}-http:
+      entryPoints: [web]
+      rule: {{ rule }}
+{% if item.http | default(false) %}
+      service: {{ item.name }}
+{% if mws %}
+      middlewares: [{{ mws | join(', ') }}]
+{% endif %}
+{% else %}
+      service: noop@internal
+      middlewares: [redirect-to-https]
+{% endif %}
+
+  services:
+    {{ item.name }}:
+      loadBalancer:
+        servers:
+          - url: {{ item.url }}
+{% if item.allow is defined %}
+
+  middlewares:
+    {{ item.name }}-allowlist:
+      ipAllowList:
+        sourceRange:
+{% for net in item.allow %}
+          - {{ net }}
+{% endfor %}
+{% endif %}

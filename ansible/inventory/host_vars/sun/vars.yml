@@ -29,6 +29,9 @@ postgresql_databases:
   - name: blocky
     owner: blocky          # already the owner (checked 2026-11-01)
     extensions: [pg_stat_statements, pg_trgm]
+  # git-pkgs/proxy metadata (role git_pkgs_proxy); the proxy creates its schema itself.
+  - name: git_pkgs
+    owner: git_pkgs
 
 # Internal VLANs for admin access. Guest (80) and Blackbox (90) deliberately left out.
 pg_admin_networks:
@@ -47,6 +50,13 @@ postgresql_users:
     comment: query log writer
     hba:
       - { type: local, databases: [blocky], method: peer }
+
+  # git-pkgs/proxy, socket + peer as OS user git_pkgs, no password.
+  - name: git_pkgs
+    comment: package registry proxy
+    attrs: NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
+    hba:
+      - { type: local, databases: [git_pkgs], method: peer }
 
   # Grafana on earth (VLAN 10). Narrow to earth's /32 and /128 once fixed; Docker
   # masquerades the container to the host address.
@@ -72,9 +82,54 @@ postgresql_users:
       - { type: local, method: peer }
       - { type: hostssl, addresses: "{{ pg_admin_networks }}", method: scram-sha-256 }
 
+# --- Valkey ------------------------------------------------------------------------
+# ACL users -> /etc/valkey/users.acl, passwords in vault.yml (vault_valkey_passwords).
+# The default user is disabled: every client logs in. Blocky's and redis_exporter's
+# credentials are written into their configs by the blocky and valkey roles.
+# Locally: valkey-cli --user mroedel --askpass
+valkey_users:
+  # Cache (keys blocky:*) and sync channels between blocky instances (blocky_*).
+  - name: blocky
+    rules: "~blocky:* &blocky_* +@all -@dangerous"
+  # Read-only metrics, based on the ACL recommended in the redis_exporter README.
+  - name: redis_exporter
+    rules: >-
+      ~* -@all +@connection +info +config|get +client|list +client|info +slowlog
+      +latency +memory +scan +type +strlen +llen +scard +zcard +hlen +xlen +xinfo
+      +pfcount +get +dbsize +cluster|info
+  # Admin
+  - name: "{{ admin_user }}"
+    rules: "~* &* +@all"
+
+# --- Traefik (binary) --------------------------------------------------------------
+# Dashboard: https://traefik-sun.home.rdl.sh/dashboard/ (admin_networks only).
+# Clients reach Traefik directly, so the allowlists see real client addresses.
+# Guest (80) and Blackbox (90) deliberately left out.
+internal_networks:
+  - 10.1.0.0/24           # Physical (sun, UDM)
+  - fd00:10:1::/64
+  - 10.73.10.0/24         # Services
+  - fd00:10:73:10::/64
+  - 10.73.30.0/24         # Private
+  - fd00:10:73:30::/64
+
+traefik_services:
+  # git-pkgs/proxy (role git_pkgs_proxy). The proxy has no authentication of its
+  # own (UI, /api), hence the allowlist.
+  - name: registry
+    host: "registry.{{ home_domain }}"
+    url: http://127.0.0.1:8080
+    allow: "{{ internal_networks }}"
+  # Blocky DoH, moved off :443 (ports.https dropped in host_files/sun/etc/blocky/config.yml).
+  # Same answers as before, now with a real certificate. DoT stays on 853 in Blocky.
+  - name: blocky-doh
+    host: "blocky.{{ home_domain }}"
+    url: http://127.0.0.1:4000
+    path_prefixes: [/dns-query]
+
 # --- node_exporter (binary) --------------------------------------------------------
 node_exporter_systemd_units: >-
-  (ssh|chrony|chrony_exporter|blocky|postgresql@.*|postgres_exporter|valkey-server|redis_exporter|node_exporter|update-.*|blocky-.*)\.(service|timer)
+  (ssh|chrony|chrony_exporter|blocky|postgresql@.*|postgres_exporter|valkey-server|redis_exporter|node_exporter|traefik|git-pkgs-proxy|update-.*|blocky-.*)\.(service|timer)
 
 # --- Files fetched from sun (fetch-host-files.yml) ---------------------------------
 # Files or whole directories; missing ones are skipped. Encrypt the ones with secrets afterwards (README).
@@ -86,7 +141,6 @@ host_files_fetch:
   # Reference only: pg_hba.conf is generated from postgresql_users now.
   - /etc/postgresql/17/main/pg_hba.conf
   # Reference only: valkey.conf stays the package default, own settings go to
-  # valkey_settings (conf.d/homelab.conf).
+  # valkey_settings (conf.d/homelab.conf). users.acl and the redis_exporter env
+  # are generated from valkey_users now.
   - /etc/valkey/valkey.conf
-  - /etc/valkey/users.acl
-  - /etc/redis_exporter/redis_exporter

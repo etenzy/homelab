@@ -1,6 +1,5 @@
 # {{ ansible_managed }}
-# Global block router as on earth: internal endpoints never via web/websecure.
-# Compare with earth/config/dynamic/block-paths.yml in case it lists more.
+# Global block router: internal endpoints (metrics, health, ...) never via web/websecure.
 http:
   routers:
     block-paths:

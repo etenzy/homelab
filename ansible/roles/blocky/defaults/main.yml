@@ -10,3 +10,11 @@ blocky_list_dirs:
   - /etc/blocky/denylists
 # List changes are reloaded via the API ("blocky lists refresh", host/port taken
 # from ports.http in config.yml), without a restart; falls back to a restart.
+
+# Valkey/Redis login. With a password in vault_valkey_passwords for this user, the
+# role adds "username" and "password" under the top-level "redis:" key of the
+# config from host_files, which itself stays without credentials. Then the
+# config task shows no diff (it would print the password).
+# After fetch-host-files.yml, remove both lines from host_files again.
+blocky_redis_user: blocky
+blocky_redis_password: "{{ (vault_valkey_passwords | default({}))[blocky_redis_user] | default('') }}"

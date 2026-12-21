@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+#
+# update-traefik — auto-updater for the traefik/traefik binary.
+#
+#   Thin wrapper around update-binary.sh. Refuses a new major version
+#   (TRAEFIK_MAJOR, default 3): a major upgrade needs a config review first.
+#   Health = /ping on the metrics entrypoint answers "OK".
+#
+#   Usage:
+#     update-traefik                    update if a newer release exists
+#     update-traefik --check            report only, change nothing
+#     update-traefik --dry-run          download + verify, install nothing
+#     update-traefik --force            reinstall even if already current
+#     update-traefik --version 3.8.3    pin a specific version
+#     update-traefik --no-restart       install only, leave the unit alone
+#
+#   Exit codes: 0 ok / nothing to do, 1 error, 2 update available (--check only)
+#
+# NAME, CHECKSUMS and friends are read by update-binary.sh.
+# shellcheck disable=SC2034
+set -euo pipefail
+
+# shellcheck source=/dev/null
+. "${UPDATE_BINARY_LIB:-/usr/local/lib/update-binary/update-binary.sh}"
+
+NAME=traefik
+REPO="${REPO:-traefik/traefik}"
+TRAEFIK_MAJOR="${TRAEFIK_MAJOR:-3}"
+PING_URL="${PING_URL:-http://127.0.0.1:8082/ping}"
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-45}"
+
+# GoReleaser with GOARCH labels, ARM split into armv6/armv7.
+map_arch() {
+  local m; m="$(uname -m)"
+  case "$m" in
+    x86_64|amd64)  echo "amd64"   ;;
+    aarch64|arm64) echo "arm64"   ;;
+    armv7l)        echo "armv7"   ;;
+    armv6l)        echo "armv6"   ;;
+    i386|i686)     echo "386"     ;;
+    riscv64)       echo "riscv64" ;;
+    ppc64le)       echo "ppc64le" ;;
+    s390x)         echo "s390x"   ;;
+    *)             die "unsupported architecture: $m" ;;
+  esac
+}
+
+# Traefik keeps the "v" in every file name, the checksum list included.
+asset_name()     { echo "traefik_v${1}_linux_${2}.tar.gz"; }
+asset_binary()   { echo "traefik"; }
+checksums_name() { echo "traefik_v${1}_checksums.txt"; }
+
+# traefik version
+#   Version:      3.8.3
+#   Codename:     ...
+binary_version() { "$1" version 2>&1 | awk '/^Version:/ {print $2; exit}'; }
+
+# Traefik has no build_info metric; /ping proves the new process serves the
+# static config (it lives on the metrics entrypoint). Body first, see metrics_match.
+health_check() {
+  local body
+  body="$(curl --silent --fail --max-time 5 "$PING_URL" 2>/dev/null)" || return 1
+  [[ "$body" == "OK" ]]
+}
+
+preflight() {
+  local target="$2"
+  if [[ "${target%%.*}" != "$TRAEFIK_MAJOR" ]]; then
+    die "v${target} is a new major version (allowed: ${TRAEFIK_MAJOR}.x) — nothing was installed. Review the migration guide, then set TRAEFIK_MAJOR in /etc/default/update-traefik."
+  fi
+}
+
+update_binary_main "$@"

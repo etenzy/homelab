@@ -1,0 +1,7 @@
+{#- Valkey ACL files allow no comments: only "user ..." lines. Generated from
+    valkey_users, passwords (SHA-256) from vault_valkey_passwords. Changes made
+    with ACL SETUSER/ACL SAVE are overwritten by the next run. -#}
+user default {{ valkey_default_user_rules }}
+{% for user in valkey_users %}
+user {{ user.name }} reset on #{{ valkey_passwords[user.name] | hash('sha256') }} {{ user.rules }}
+{% endfor %}
