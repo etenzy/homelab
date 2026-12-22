@@ -9,6 +9,6 @@ allowVolumeExpansion: true
 reclaimPolicy: Retain
 parameters:
   storage: lvm
-  vgpattern: "^vg-nvme-(system|data)$"
+  vgpattern: "^vg-nvme-data$"
   fsType: ext4
   thinProvision: "no"
