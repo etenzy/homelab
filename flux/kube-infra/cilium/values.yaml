@@ -105,8 +105,11 @@ hubble:
           release: kube-prometheus-stack
     replicas: 1
     nodeSelector:
-      k8s.rdl.sh/node-class: worker
-    tolerations: []
+      node-role.kubernetes.io/control-plane: ""
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
     resources:
       requests:
         cpu: 100m
@@ -119,8 +122,11 @@ hubble:
     enabled: true
     replicas: 1
     nodeSelector:
-      k8s.rdl.sh/node-class: worker
-    tolerations: []
+      node-role.kubernetes.io/control-plane: ""
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
     backend:
       resources:
         requests:
