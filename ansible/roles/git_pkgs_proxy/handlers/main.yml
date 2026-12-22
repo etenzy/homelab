@@ -1,7 +1,7 @@
 ---
-- name: Restart git-pkgs-proxy
+- name: Restart proxy
   ansible.builtin.systemd_service:
-    name: git-pkgs-proxy
+    name: proxy
     state: restarted
     daemon_reload: true
   # Check mode: units/binaries this run would create do not exist yet.

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 #
-# update-git-pkgs-proxy — auto-updater for the git-pkgs/proxy binary
-# (caching package registry proxy), installed as /usr/local/bin/git-pkgs-proxy.
+# update-proxy — auto-updater for the git-pkgs/proxy binary
+# (caching package registry proxy), installed as /usr/local/bin/proxy.
 #
 #   Thin wrapper around update-binary.sh. Validates the existing config with
 #   the NEW binary ("proxy config test") before installing. Health = /health
 #   answers 200 (database and storage reachable).
 #
 #   Usage:
-#     update-git-pkgs-proxy                    update if a newer release exists
-#     update-git-pkgs-proxy --check            report only, change nothing
-#     update-git-pkgs-proxy --dry-run          download + verify + validate, install nothing
-#     update-git-pkgs-proxy --force            reinstall even if already current
-#     update-git-pkgs-proxy --version 0.13.0   pin a specific version
-#     update-git-pkgs-proxy --no-validate      skip the config pre-flight (not recommended)
-#     update-git-pkgs-proxy --no-restart       install only, leave the unit alone
+#     update-proxy                    update if a newer release exists
+#     update-proxy --check            report only, change nothing
+#     update-proxy --dry-run          download + verify + validate, install nothing
+#     update-proxy --force            reinstall even if already current
+#     update-proxy --version 0.13.0   pin a specific version
+#     update-proxy --no-validate      skip the config pre-flight (not recommended)
+#     update-proxy --no-restart       install only, leave the unit alone
 #
 #   Exit codes: 0 ok / nothing to do, 1 error, 2 update available (--check only)
 #
@@ -25,10 +25,10 @@ set -euo pipefail
 # shellcheck source=/dev/null
 . "${UPDATE_BINARY_LIB:-/usr/local/lib/update-binary/update-binary.sh}"
 
-NAME=git-pkgs-proxy
+NAME=proxy
 REPO="${REPO:-git-pkgs/proxy}"
 CHECKSUMS=checksums.txt
-CONFIG="${CONFIG:-/etc/git-pkgs-proxy/config.yaml}"
+CONFIG="${CONFIG:-/etc/proxy/config.yaml}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:8080/health}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-60}"
 DO_VALIDATE=1

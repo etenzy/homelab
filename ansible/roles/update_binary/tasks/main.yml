@@ -19,7 +19,7 @@
   ansible.builtin.copy:
     dest: /etc/default/update-{{ update_binary_tool.name }}
     content: |
-      # {{ ansible_managed }}
+      # Managed by Ansible (roles/update_binary), local changes are overwritten.
       {% for k, v in update_binary_tool.env.items() %}
       {{ k }}={{ v | quote }}
       {% endfor %}

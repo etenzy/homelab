@@ -78,7 +78,7 @@
       ansible.builtin.copy:
         dest: /etc/systemd/timesyncd.conf.d/homelab.conf
         content: |
-          # {{ ansible_managed }}
+          # Managed by Ansible (roles/base), local changes are overwritten.
           [Time]
           NTP={{ ntp_servers | join(' ') }}
         mode: "0644"

@@ -20,7 +20,10 @@ postgresql_allow_restart: false
 # Databases:
 #   - name: blocky
 #     owner: blocky                 # optional; changes the owner if different
+#     renamed_from: blocky_old      # optional: rename that database in place (drops its sessions)
 #     extensions: [pg_stat_statements]
+#     schemas:                      # optional, created in this database
+#       - { name: app, owner: app }   # renamed_from: old_name renames in place
 #     state: present                # absent drops the database
 postgresql_databases: []
 
@@ -28,6 +31,7 @@ postgresql_databases: []
 #   - name: grafana
 #     attrs: NOSUPERUSER,NOCREATEDB  # optional; omitted = leave as is
 #     conn_limit: 10                 # optional
+#     renamed_from: grafana_old      # optional: rename that role in place (keeps ownership)
 #     groups: [pg_monitor]           # optional role memberships
 #     settings:                      # ALTER ROLE ... SET
 #       - { key: statement_timeout, value: 30s }

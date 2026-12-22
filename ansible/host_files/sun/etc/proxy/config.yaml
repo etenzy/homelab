@@ -1,0 +1,65 @@
+# git-pkgs/proxy on sun, https://registry.home.rdl.sh
+# Deployed 1:1 by roles/git_pkgs_proxy (validated with "proxy config test"
+# before writing). Edit here, not on sun. All keys: config.example.yaml and
+# docs/configuration.md in https://github.com/git-pkgs/proxy (unknown keys stop the proxy).
+
+# All addresses, like the exporters: Prometheus scrapes /metrics directly
+# (Traefik's block router hides /metrics and /health on web/websecure).
+# Port must match git_pkgs_proxy_port (health check, Traefik backend in host_vars).
+listen: ":8080"
+base_url: "https://registry.home.rdl.sh"
+
+# Clients come through Traefik on this host, which sets X-Forwarded-For.
+trust_forwarded_for: true
+
+# Memory for rewritten npm/Composer metadata; the apu3 shares 4 GB with PostgreSQL and Valkey.
+metadata_rewrite_cache_size: "64MB"
+
+storage:
+  url: "file:///var/lib/proxy/artifacts"
+  # Counts artifacts and cached metadata; least recently served entries go first.
+  max_size: "20GB"
+  retention:
+    default: "90d"
+    keep_latest: 2
+    metadata: "90d"
+
+database:
+  driver: postgres
+  # Unix socket + peer auth as OS user proxy: no password anywhere.
+  url: "postgres:///proxy?host=/run/postgresql&user=proxy&sslmode=disable"
+
+upstream:
+  oci_default: "https://registry-1.docker.io"
+  oci:
+    docker.io: "https://registry-1.docker.io"
+    registry.k8s.io: "https://registry.k8s.io"
+    ghcr.io: "https://ghcr.io"
+    gcr.io: "https://gcr.io"
+    quay.io: https://quay.io
+    nvcr.io: https://nvcr.io
+    lscr.io: https://lscr.io
+    registry.gitlab.com: https://registry.gitlab.com
+    public.ecr.aws: https://public.ecr.aws
+    mcr.microsoft.com: https://mcr.microsoft.com
+    factory.talos.dev: https://factory.talos.dev
+  auth:
+    # Docker Hub hands out pull tokens at auth.docker.io (the WWW-Authenticate realm);
+    # credentials must sit on that URL, not on registry-1.docker.io. The proxy trusts
+    # the pair registry-1.docker.io/auth.docker.io by itself.
+    "https://auth.docker.io":
+      type: basic
+      username: "${DOCKER_USERNAME}"
+      password: "${DOCKER_TOKEN}"
+    "https://ghcr.io":
+      type: basic
+      username: "${GHCR_USERNAME}"
+      password: "${GHCR_TOKEN}"
+
+# Only used once upstream.git is configured.
+git:
+  cache_dir: /var/lib/proxy/git
+
+log:
+  level: info
+  format: json

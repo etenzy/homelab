@@ -16,7 +16,7 @@
   ansible.builtin.copy:
     dest: /etc/apt/preferences.d/pgdg-meta
     content: |
-      # {{ ansible_managed }}
+      # Managed by Ansible (roles/postgresql), local changes are overwritten.
       Package: postgresql postgresql-client postgresql-contrib postgresql-doc
       Pin: release o=apt.postgresql.org
       Pin-Priority: -1
@@ -91,6 +91,42 @@
   ignore_errors: "{{ ansible_check_mode }}"
 
 # --- Users -----------------------------------------------------------------------
+# renamed_from: ALTER ROLE ... RENAME keeps ownership, grants and settings. Only
+# when the old role exists and the new one does not yet.
+- name: Renamed users (state)
+  community.postgresql.postgresql_query:
+    query: >-
+      SELECT
+        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = %(old)s) AS old_exists,
+        EXISTS (SELECT 1 FROM pg_roles WHERE rolname = %(new)s) AS new_exists
+    named_args:
+      old: "{{ item.renamed_from }}"
+      new: "{{ item.name }}"
+    login_unix_socket: /run/postgresql
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_present_users | selectattr('renamed_from', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.renamed_from }} -> {{ item.name }}"
+  register: postgresql_renames
+  changed_when: false
+  check_mode: false
+  # Check mode on a fresh host: PostgreSQL may not be installed yet.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Renamed users
+  community.postgresql.postgresql_query:
+    query: ALTER ROLE "{{ item.item.renamed_from }}" RENAME TO "{{ item.item.name }}"
+    login_unix_socket: /run/postgresql
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_renames.results | default([]) | selectattr('query_result', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.renamed_from }} -> {{ item.item.name }}"
+  when:
+    - item.query_result[0].old_exists
+    - not item.query_result[0].new_exists
+
 - name: Users
   community.postgresql.postgresql_user:
     name: "{{ item.name }}"
@@ -107,6 +143,50 @@
   no_log: "{{ item.name in postgresql_passwords }}"
 
 # --- Databases -------------------------------------------------------------------
+# renamed_from: ALTER DATABASE ... RENAME keeps all data. PostgreSQL refuses while
+# sessions are connected, so new connections are blocked and open ones terminated
+# first (the client reconnects to the new name once its config follows).
+- name: Renamed databases (state)
+  community.postgresql.postgresql_query:
+    query: >-
+      SELECT
+        EXISTS (SELECT 1 FROM pg_database WHERE datname = %(old)s) AS old_exists,
+        EXISTS (SELECT 1 FROM pg_database WHERE datname = %(new)s) AS new_exists
+    named_args:
+      old: "{{ item.renamed_from }}"
+      new: "{{ item.name }}"
+    login_unix_socket: /run/postgresql
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_databases | selectattr('renamed_from', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.renamed_from }} -> {{ item.name }}"
+  register: postgresql_db_renames
+  changed_when: false
+  check_mode: false
+  # Check mode on a fresh host: PostgreSQL may not be installed yet.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Renamed databases
+  community.postgresql.postgresql_query:
+    query:
+      - ALTER DATABASE "{{ item.item.renamed_from }}" WITH ALLOW_CONNECTIONS false
+      - >-
+        SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+        WHERE datname = '{{ item.item.renamed_from }}' AND pid <> pg_backend_pid()
+      - ALTER DATABASE "{{ item.item.renamed_from }}" RENAME TO "{{ item.item.name }}"
+      - ALTER DATABASE "{{ item.item.name }}" WITH ALLOW_CONNECTIONS true
+    autocommit: true
+    login_unix_socket: /run/postgresql
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_db_renames.results | default([]) | selectattr('query_result', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.renamed_from }} -> {{ item.item.name }}"
+  when:
+    - item.query_result[0].old_exists
+    - not item.query_result[0].new_exists
+
 # After the users: a new database may be owned by a user created just above.
 - name: Databases
   community.postgresql.postgresql_db:
@@ -119,6 +199,58 @@
   loop: "{{ postgresql_databases }}"
   loop_control:
     label: "{{ item.name }}"
+
+# renamed_from on a schema: ALTER SCHEMA ... RENAME keeps tables and grants.
+- name: Renamed schemas (state)
+  community.postgresql.postgresql_query:
+    query: >-
+      SELECT
+        EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = %(old)s) AS old_exists,
+        EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = %(new)s) AS new_exists
+    named_args:
+      old: "{{ item.1.renamed_from }}"
+      new: "{{ item.1.name }}"
+    login_db: "{{ item.0.name }}"
+    login_unix_socket: /run/postgresql
+  become: true
+  become_user: postgres
+  loop: >-
+    {{ postgresql_present_databases | subelements('schemas', skip_missing=True)
+       | selectattr('1.renamed_from', 'defined') | list }}
+  loop_control:
+    label: "{{ item.0.name }}: {{ item.1.renamed_from }} -> {{ item.1.name }}"
+  register: postgresql_schema_renames
+  changed_when: false
+  check_mode: false
+  # Check mode: the database may only be created (or renamed) by this run.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Renamed schemas
+  community.postgresql.postgresql_query:
+    query: ALTER SCHEMA "{{ item.item.1.renamed_from }}" RENAME TO "{{ item.item.1.name }}"
+    login_db: "{{ item.item.0.name }}"
+    login_unix_socket: /run/postgresql
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_schema_renames.results | default([]) | selectattr('query_result', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.item.0.name }}: {{ item.item.1.renamed_from }} -> {{ item.item.1.name }}"
+  when:
+    - item.query_result[0].old_exists
+    - not item.query_result[0].new_exists
+
+# Own schemas, e.g. so an application does not use public.
+- name: Schemas
+  community.postgresql.postgresql_schema:
+    name: "{{ item.1.name }}"
+    owner: "{{ item.1.owner | default(omit) }}"
+    login_db: "{{ item.0.name }}"
+    login_unix_socket: /run/postgresql
+  become: true
+  become_user: postgres
+  loop: "{{ postgresql_present_databases | subelements('schemas', skip_missing=True) }}"
+  loop_control:
+    label: "{{ item.0.name }}: {{ item.1.name }}"
 
 - name: Role memberships
   community.postgresql.postgresql_membership:

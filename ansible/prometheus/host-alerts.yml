@@ -50,7 +50,7 @@ groups:
 
   - name: homelab-git-pkgs-proxy
     rules:
-      # Cache near storage.max_size (git_pkgs_proxy_storage_max_size, 20 GB on sun):
+      # Cache near storage.max_size (host_files/sun/etc/proxy/config.yaml, 20 GB):
       # LRU eviction then works constantly. Adjust the 20e9 when the limit changes.
       - alert: GitPkgsProxyCacheFull
         expr: proxy_cache_size_bytes{job="git-pkgs-proxy"} > 0.95 * 20e9

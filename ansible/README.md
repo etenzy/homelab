@@ -54,11 +54,11 @@ passenden Gruppen. `nvidia_enabled` ist automatisch `true`, wenn der Host in `gp
 | `chrony_servers` | `chrony_server` | NTP-Server mit NTS-Quellen (PTB), `authselectmode require`, `minsources 2`, Orphan-Modus; chrony_exporter (:9123) | sun |
 | `postgresql_hosts` | `postgresql` | PostgreSQL 17 aus Debian (PGDG optional per `postgresql_pgdg`, Meta-Pakete dann gepinnt), `postgresql.conf` aus `host_files`, dazu `listen.conf` und `pg_stat_statements.conf` in `conf.d`; Datenbanken, Benutzer, Rechte und `pg_hba.conf` aus `postgresql_databases`/`postgresql_users`, Passwörter aus dem Vault; postgres_exporter (:9187) | sun |
 | `blocky_hosts` | `blocky`, `blocky_partitions`, `blocky_purge_domains` | Blocky als Binary, Config aus `host_files` (vor dem Kopieren mit `blocky validate` geprüft). Optional, wenn das Query-Log in PostgreSQL liegt: wöchentliche Partitionen für `log_entries` samt Migration der Tabelle und Wartungs-Timer (`blocky_partitions`), Timer für den Domain-Purge mit Domains aus dem Vault (`blocky_purge_domains`) | sun |
-| `git_pkgs_proxy_hosts` | `git_pkgs_proxy` | [git-pkgs/proxy](https://github.com/git-pkgs/proxy) als Binary (`/usr/local/bin/git-pkgs-proxy`, Updater prüft die Config vorher mit `proxy config test`), Metadaten in PostgreSQL (Socket + peer), Artefakte unter `/var/lib/git-pkgs-proxy` mit `max_size` 20 GB und 30 Tagen Retention, `/metrics` und `/health` auf :8080 | sun |
+| `git_pkgs_proxy_hosts` | `git_pkgs_proxy` | [git-pkgs/proxy](https://github.com/git-pkgs/proxy) als Binary (`/usr/local/bin/proxy`, Unit `proxy.service`, Namen wie im Upstream-README, Updater prüft die Config vorher mit `proxy config test`), Config aus `host_files`, Metadaten in PostgreSQL (Socket + peer), Artefakte unter `/var/lib/proxy` mit `max_size` 20 GB und 30 Tagen Retention, `/metrics` und `/health` auf :8080 | sun |
 | `valkey_hosts` | `valkey` | Valkey aus dem Debian-Paket, `valkey.conf` bleibt Paket-Default plus Include `conf.d/homelab.conf` (bind aus den Host-IPs, `valkey_settings`), ACL aus `host_files`, redis_exporter (:9121) | sun |
 
 Alle Binaries auf sun (blocky, node_exporter, chrony_exporter, postgres_exporter,
-redis_exporter, traefik, git-pkgs-proxy) installiert die Hilfsrolle `update_binary`: Sie legt die Bibliothek
+redis_exporter, traefik, proxy) installiert die Hilfsrolle `update_binary`: Sie legt die Bibliothek
 `update-binary.sh`, den Wrapper `update-<name>` (liegt in `files/` der jeweiligen Rolle, z. B.
 `roles/blocky/files/update-blocky`) sowie Unit und Timer an und installiert das
 Binary nur, wenn es noch fehlt. Aktualisiert wird danach weiter wöchentlich über den Timer
@@ -162,7 +162,7 @@ Dienste hinter Traefik stehen in `host_vars/sun/vars.yml` unter `traefik_service
 |---|---|---|---|
 | `registry` | `https://registry.home.rdl.sh` | git-pkgs/proxy `127.0.0.1:8080` | `internal_networks` (VLAN 1, 10, 30) |
 | `blocky-doh` | `https://blocky.home.rdl.sh/dns-query` | Blocky HTTP `127.0.0.1:4000` | alle |
-| Dashboard | `https://traefik-sun.home.rdl.sh/dashboard/` | `api@internal` | `admin_networks` + Basic Auth |
+| Dashboard | `https://traefik.sun.home.rdl.sh/dashboard/` | `api@internal` | `admin_networks` + Basic Auth |
 
 HTTP leitet jeweils pro Router auf HTTPS um, `/metrics` und `/health` sind über 80/443
 gesperrt (Block-Router).
@@ -174,11 +174,12 @@ solange ein anderer Prozess auf 80/443 lauscht. Reihenfolge beim ersten Lauf: er
 `--tags blocky`, dann `--tags traefik`.
 
 Die Registry ([git-pkgs/proxy](https://github.com/git-pkgs/proxy)) cacht npm, PyPI, Go,
-Cargo, OCI/Docker, Debian, Helm und mehr. Config: `/etc/git-pkgs-proxy/config.yaml`, erzeugt
-aus `git_pkgs_proxy_config_base` plus `git_pkgs_proxy_config` (für Cooldown, Denylist,
-`upstream.git` usw.) und vor dem Schreiben mit `config test` geprüft. Die Datenbank
-`git_pkgs` samt gleichnamigem Benutzer legt die Rolle `postgresql` an (peer, kein
-Passwort). Nutzung, z. B.:
+Cargo, OCI/Docker, Debian, Helm und mehr. Config: `host_files/sun/etc/proxy/config.yaml`, wird 1:1
+nach `/etc/proxy/config.yaml` kopiert und vorher mit `config test` geprüft.
+Cooldown, Denylist, `upstream.git` usw. direkt dort eintragen. `listen` muss zu
+`git_pkgs_proxy_port` passen, Datenbank und User zu `git_pkgs_proxy_db`/`_user`. Die Datenbank
+`proxy` (Schema `proxy`) mit Besitzer `proxy` legt die Rolle `postgresql` an (peer, kein
+Passwort). Der Dienst läuft wie im Upstream-README als Debians System-User `proxy`. Nutzung, z. B.:
 
 ```bash
 npm config set registry https://registry.home.rdl.sh/npm/
@@ -196,7 +197,7 @@ ansible-playbook site.yml --limit sun --tags postgresql,blocky
 ansible-playbook site.yml --limit sun --tags traefik,git_pkgs_proxy
 ```
 
-Voraussetzungen: DNS-Einträge `registry`, `traefik-sun` (beide CNAME auf sun) in
+Voraussetzungen: DNS-Einträge `registry`, `traefik.sun` (beide CNAME auf sun) in
 `tofu/unifi/terraform.tfvars`, UDM-Firewall von den internen VLANs zu 10.1.0.2:80/443 und
 von Prometheus zu 10.1.0.2:8082 und :8080.
 
@@ -208,7 +209,7 @@ von Prometheus zu 10.1.0.2:8082 und :8080.
 | community.docker / community.general / ansible.posix / community.postgresql | 5.4.0 / 13.5.0 / 2.2.2 / 4.2.0 | ansible 14.5.0 |
 | Docker CE / Compose-Plugin | 29.9.2 / 5.6.1 | download.docker.com (trixie) |
 | Traefik | v3.8.3 (2026-12-17, geprüft 2026-12-21); Docker-Tag in `docker_traefik` gepinnt, auf sun per `update-traefik` | GitHub Releases |
-| git-pkgs/proxy | v0.13.0 (2026-12-15, geprüft 2026-12-21), per `update-git-pkgs-proxy` | GitHub Releases |
+| git-pkgs/proxy | v0.13.0 (2026-12-15, geprüft 2026-12-21), per `update-proxy` | GitHub Releases |
 | Jellyfin | 12.4 (2026-10-26) | Docker Hub |
 | rebelcore/jellyfin-exporter | v1.6.0 (2026-10-26) | Docker Hub |
 | node_exporter | v1.12.1 (2026-07-14) | Docker Hub `prom/node-exporter` |

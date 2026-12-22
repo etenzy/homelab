@@ -8,7 +8,9 @@ After=network-online.target postgresql.service
 [Service]
 User={{ git_pkgs_proxy_user }}
 Group={{ git_pkgs_proxy_user }}
-ExecStart=/usr/local/bin/git-pkgs-proxy serve -c {{ git_pkgs_proxy_config_dir }}/config.yaml
+# Registry credentials for the ${VAR} references in config.yaml.
+EnvironmentFile=-{{ git_pkgs_proxy_config_dir }}/proxy.env
+ExecStart=/usr/local/bin/proxy serve -c {{ git_pkgs_proxy_config_dir }}/config.yaml
 # Reloads denylist, cooldown and upstream credentials without a restart.
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure

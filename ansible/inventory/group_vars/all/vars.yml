@@ -51,6 +51,8 @@ admin_networks:
   - fd00:10:73:30::/64
   - 10.73.10.0/24
   - fd00:10:73:10::/64
+  - 100.64.0.0/10
+  - fd7a:115c:a1e0::/48
 
 # --- Shared services -----------------------------------------------------------
 prometheus_host: earth                   # scrapes the exporters over the network

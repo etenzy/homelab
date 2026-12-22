@@ -29,9 +29,12 @@ postgresql_databases:
   - name: blocky
     owner: blocky          # already the owner (checked 2026-11-01)
     extensions: [pg_stat_statements, pg_trgm]
-  # git-pkgs/proxy metadata (role git_pkgs_proxy); the proxy creates its schema itself.
-  - name: git_pkgs
-    owner: git_pkgs
+  # git-pkgs/proxy metadata (role git_pkgs_proxy). Tables go to schema proxy, not
+  # public: the proxy uses unqualified names, search_path is set on the role below.
+  - name: proxy
+    owner: proxy
+    schemas:
+      - { name: proxy, owner: proxy }
 
 # Internal VLANs for admin access. Guest (80) and Blackbox (90) deliberately left out.
 pg_admin_networks:
@@ -51,12 +54,15 @@ postgresql_users:
     hba:
       - { type: local, databases: [blocky], method: peer }
 
-  # git-pkgs/proxy, socket + peer as OS user git_pkgs, no password.
-  - name: git_pkgs
+  # git-pkgs/proxy, socket + peer as OS user proxy (as in the upstream README), no
+  # password.
+  - name: proxy
     comment: package registry proxy
     attrs: NOSUPERUSER,NOCREATEDB,NOCREATEROLE,NOREPLICATION
+    settings:
+      - { key: search_path, value: proxy }
     hba:
-      - { type: local, databases: [git_pkgs], method: peer }
+      - { type: local, databases: [proxy], method: peer }
 
   # Grafana on earth (VLAN 10). Narrow to earth's /32 and /128 once fixed; Docker
   # masquerades the container to the host address.
@@ -102,7 +108,7 @@ valkey_users:
     rules: "~* &* +@all"
 
 # --- Traefik (binary) --------------------------------------------------------------
-# Dashboard: https://traefik-sun.home.rdl.sh/dashboard/ (admin_networks only).
+# Dashboard: https://traefik.sun.home.rdl.sh/dashboard/ (admin_networks only).
 # Clients reach Traefik directly, so the allowlists see real client addresses.
 # Guest (80) and Blackbox (90) deliberately left out.
 internal_networks:
@@ -112,6 +118,8 @@ internal_networks:
   - fd00:10:73:10::/64
   - 10.73.30.0/24         # Private
   - fd00:10:73:30::/64
+  - 100.64.0.0/10         # Tailscale
+  - fd7a:115c:a1e0::/48
 
 traefik_services:
   # git-pkgs/proxy (role git_pkgs_proxy). The proxy has no authentication of its
@@ -129,7 +137,7 @@ traefik_services:
 
 # --- node_exporter (binary) --------------------------------------------------------
 node_exporter_systemd_units: >-
-  (ssh|chrony|chrony_exporter|blocky|postgresql@.*|postgres_exporter|valkey-server|redis_exporter|node_exporter|traefik|git-pkgs-proxy|update-.*|blocky-.*)\.(service|timer)
+  (ssh|chrony|chrony_exporter|blocky|postgresql@.*|postgres_exporter|valkey-server|redis_exporter|node_exporter|traefik|proxy|update-.*|blocky-.*)\.(service|timer)
 
 # --- Files fetched from sun (fetch-host-files.yml) ---------------------------------
 # Files or whole directories; missing ones are skipped. Encrypt the ones with secrets afterwards (README).
@@ -144,3 +152,5 @@ host_files_fetch:
   # valkey_settings (conf.d/homelab.conf). users.acl and the redis_exporter env
   # are generated from valkey_users now.
   - /etc/valkey/valkey.conf
+  # Source of truth is host_files; fetch only to compare with the live file.
+  - /etc/proxy/config.yaml

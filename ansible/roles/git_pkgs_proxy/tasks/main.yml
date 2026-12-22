@@ -4,7 +4,15 @@
     name: "{{ git_pkgs_proxy_user }}"
     system: true
 
+- name: Existing user {{ git_pkgs_proxy_user }}
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ git_pkgs_proxy_user }}"
+    fail_key: false
+
+# Only created when missing: Debian's own "proxy" user (home /bin) stays untouched.
 - name: User {{ git_pkgs_proxy_user }}
+  when: ansible_facts.getent_passwd[git_pkgs_proxy_user] is none
   ansible.builtin.user:
     name: "{{ git_pkgs_proxy_user }}"
     group: "{{ git_pkgs_proxy_user }}"
@@ -18,13 +26,19 @@
     name: update_binary
   vars:
     update_binary_tool:
-      name: git-pkgs-proxy
+      name: proxy
       repo: git-pkgs/proxy
       env:
         CONFIG: "{{ git_pkgs_proxy_config_dir }}/config.yaml"
         HEALTH_URL: "http://127.0.0.1:{{ git_pkgs_proxy_port }}/health"
         # Not below the StateDirectory, which belongs to the service user.
-        BACKUP_DIR: /var/lib/update-binary/git-pkgs-proxy
+        BACKUP_DIR: /var/lib/update-binary/proxy
+
+- name: Config from host_files exists
+  ansible.builtin.assert:
+    that: git_pkgs_proxy_config_src is file
+    fail_msg: "{{ git_pkgs_proxy_config_src }} is missing (see host_files/README.md)."
+    quiet: true
 
 # Check mode: user, directory and binary this run would create do not exist yet.
 - name: Configuration
@@ -38,32 +52,40 @@
         group: "{{ git_pkgs_proxy_user }}"
         mode: "0750"
 
+    # Read by systemd (root) before dropping privileges; no diff, it holds tokens.
+    - name: Environment with registry credentials
+      ansible.builtin.template:
+        src: proxy.env.j2
+        dest: "{{ git_pkgs_proxy_config_dir }}/proxy.env"
+        owner: root
+        group: root
+        mode: "0600"
+      diff: false
+      notify: Restart proxy
+
     - name: Config (validated with the installed binary)
       ansible.builtin.copy:
-        content: |
-          # Managed by Ansible (roles/git_pkgs_proxy), local changes are overwritten.
-          # git-pkgs/proxy on {{ inventory_hostname }}, https://{{ git_pkgs_proxy_host }}
-          {{ git_pkgs_proxy_config_base | combine(git_pkgs_proxy_config, recursive=true) | to_nice_yaml(indent=2, sort_keys=false) }}
+        src: "{{ git_pkgs_proxy_config_src }}"
         dest: "{{ git_pkgs_proxy_config_dir }}/config.yaml"
         owner: root
         group: "{{ git_pkgs_proxy_user }}"
         mode: "0640"
-        validate: /usr/local/bin/git-pkgs-proxy config test --quiet -c %s
-      notify: Restart git-pkgs-proxy
+        validate: /usr/local/bin/proxy config test --quiet -c %s
+      notify: Restart proxy
 
 - name: Unit
   ansible.builtin.template:
-    src: git-pkgs-proxy.service.j2
-    dest: /etc/systemd/system/git-pkgs-proxy.service
+    src: proxy.service.j2
+    dest: /etc/systemd/system/proxy.service
     mode: "0644"
-  notify: Restart git-pkgs-proxy
+  notify: Restart proxy
 
 - name: Run handlers now
   ansible.builtin.meta: flush_handlers
 
 - name: Service is running
   ansible.builtin.systemd_service:
-    name: git-pkgs-proxy
+    name: proxy
     enabled: true
     state: started
   # Check mode: units/binaries this run would create do not exist yet.

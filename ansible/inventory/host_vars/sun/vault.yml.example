@@ -21,3 +21,14 @@ vault_valkey_passwords:
   blocky: CHANGE_ME
   redis_exporter: CHANGE_ME
   mroedel: CHANGE_ME
+
+# Registry logins for git-pkgs/proxy (upstream.auth in
+# host_files/sun/etc/proxy/config.yaml). url docker.io -> ${DOCKER_USERNAME}
+# / ${DOCKER_TOKEN}, ghcr.io -> ${GHCR_USERNAME} / ${GHCR_TOKEN}. Read-only tokens.
+vault_registry_credentials:
+  - url: docker.io
+    username: etenzy
+    token: CHANGE_ME      # Docker Hub personal access token, public repo read-only
+  - url: ghcr.io
+    username: etenzy
+    token: CHANGE_ME      # GitHub PAT (classic) with read:packages only
