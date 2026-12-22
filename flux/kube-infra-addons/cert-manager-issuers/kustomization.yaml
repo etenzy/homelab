@@ -3,3 +3,5 @@ kind: Kustomization
 resources:
   - letsencrypt.yaml
   - homelab-internal-ca.yaml
+  - homelab-ca.sops.yaml
+  - cloudflare-api-token.sops.yaml
