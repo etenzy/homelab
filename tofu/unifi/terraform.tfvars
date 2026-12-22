@@ -13,7 +13,7 @@ dns_records = {
   time_cname         = { name = "time", type = "CNAME", value = "sun", ttl = "5m" }
   blocky_cname       = { name = "blocky", type = "CNAME", value = "sun", ttl = "5m" }
   registry_cname     = { name = "registry", type = "CNAME", value = "sun", ttl = "5m" }
-  traefik_sun_cname  = { name = "traefik-sun", type = "CNAME", value = "sun", ttl = "5m" }
+  traefik_sun_cname  = { name = "traefik.sun", type = "CNAME", value = "sun", ttl = "5m" }
   synology_a         = { name = "synology", type = "A", value = "10.73.10.2", ttl = "5m" }
   synology_aaaa      = { name = "synology", type = "AAAA", value = "fd00:10:73:10::2", ttl = "5m" }
 }
