@@ -16,7 +16,7 @@ config:
     ListenerSets: true
 replicaCount: 1
 nodeSelector:
-  k8s.rdl.sh/node-class: worker-pi
+  k8s.rdl.sh/node-class: worker
 tolerations: []
 resources:
   requests:
@@ -29,7 +29,7 @@ webhook:
   replicaCount: 1
   hostNetwork: false
   nodeSelector:
-    k8s.rdl.sh/node-class: worker-pi
+    k8s.rdl.sh/node-class: worker
   tolerations: []
   resources:
     requests:
@@ -42,7 +42,7 @@ cainjector:
   enabled: true
   replicaCount: 1
   nodeSelector:
-    k8s.rdl.sh/node-class: worker-pi
+    k8s.rdl.sh/node-class: worker
   tolerations: []
   resources:
     requests:
@@ -55,7 +55,7 @@ startupapicheck:
   enabled: true
   timeout: 2m
   nodeSelector:
-    k8s.rdl.sh/node-class: worker-pi
+    k8s.rdl.sh/node-class: worker
   tolerations: []
   resources:
     requests:

@@ -105,7 +105,7 @@ hubble:
           release: kube-prometheus-stack
     replicas: 1
     nodeSelector:
-      k8s.rdl.sh/node-class: worker-pi
+      k8s.rdl.sh/node-class: worker
     tolerations: []
     resources:
       requests:
@@ -119,7 +119,7 @@ hubble:
     enabled: true
     replicas: 1
     nodeSelector:
-      k8s.rdl.sh/node-class: worker-pi
+      k8s.rdl.sh/node-class: worker
     tolerations: []
     backend:
       resources:

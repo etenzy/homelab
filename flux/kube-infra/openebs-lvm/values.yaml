@@ -33,7 +33,7 @@ lvmPlugin:
 lvmController:
   replicas: 2
   nodeSelector:
-    k8s.rdl.sh/node-class: worker-pi
+    k8s.rdl.sh/node-class: worker
   tolerations: []
   # Leader election and required hostname anti-affinity are provided by the chart.
   podAntiAffinity:

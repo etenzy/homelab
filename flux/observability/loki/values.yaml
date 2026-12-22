@@ -32,7 +32,7 @@ loki:
 singleBinary:
   replicas: 1
   nodeSelector:
-    k8s.rdl.sh/node-class: worker-pi
+    k8s.rdl.sh/node-class: worker
   tolerations: []
   resources:
     requests:

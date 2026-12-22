@@ -10,7 +10,6 @@ cli:
       operator: Exists
       effect: NoSchedule
 helmController:
-  replicas: 2
   resources:
     limits:
       cpu: 500m
@@ -20,21 +19,11 @@ helmController:
       memory: 128Mi
   nodeSelector:
     node-role.kubernetes.io/control-plane: ""
-  affinity:
-    podAntiAffinity:
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 97
-          podAffinityTerm:
-            labelSelector:
-              matchLabels:
-                app: helm-controller
-            topologyKey: kubernetes.io/hostname
   tolerations:
     - key: node-role.kubernetes.io/control-plane
       operator: Exists
       effect: NoSchedule
 imageAutomationController:
-  replicas: 2
   resources:
     limits:
       cpu: 100m
@@ -44,21 +33,11 @@ imageAutomationController:
       memory: 64Mi
   nodeSelector:
     node-role.kubernetes.io/control-plane: ""
-  affinity:
-    podAntiAffinity:
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 97
-          podAffinityTerm:
-            labelSelector:
-              matchLabels:
-                app: image-automation-controller
-            topologyKey: kubernetes.io/hostname
   tolerations:
     - key: node-role.kubernetes.io/control-plane
       operator: Exists
       effect: NoSchedule
 imageReflectionController:
-  replicas: 2
   resources:
     limits:
       cpu: 100m
@@ -68,21 +47,11 @@ imageReflectionController:
       memory: 64Mi
   nodeSelector:
     node-role.kubernetes.io/control-plane: ""
-  affinity:
-    podAntiAffinity:
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 97
-          podAffinityTerm:
-            labelSelector:
-              matchLabels:
-                app: image-reflector-controller
-            topologyKey: kubernetes.io/hostname
   tolerations:
     - key: node-role.kubernetes.io/control-plane
       operator: Exists
       effect: NoSchedule
 kustomizeController:
-  replicas: 2
   resources:
     limits:
       cpu: 200m
@@ -92,21 +61,11 @@ kustomizeController:
       memory: 100Mi
   nodeSelector:
     node-role.kubernetes.io/control-plane: ""
-  affinity:
-    podAntiAffinity:
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 97
-          podAffinityTerm:
-            labelSelector:
-              matchLabels:
-                app: kustomize-controller
-            topologyKey: kubernetes.io/hostname
   tolerations:
     - key: node-role.kubernetes.io/control-plane
       operator: Exists
       effect: NoSchedule
 notificationController:
-  replicas: 2
   resources:
     limits:
       cpu: 50m
@@ -116,15 +75,6 @@ notificationController:
       memory: 32Mi
   nodeSelector:
     node-role.kubernetes.io/control-plane: ""
-  affinity:
-    podAntiAffinity:
-      preferredDuringSchedulingIgnoredDuringExecution:
-        - weight: 97
-          podAffinityTerm:
-            labelSelector:
-              matchLabels:
-                app: notification-controller
-            topologyKey: kubernetes.io/hostname
   tolerations:
     - key: node-role.kubernetes.io/control-plane
       operator: Exists

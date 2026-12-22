@@ -8,7 +8,7 @@ image:
 command:
   name: otelcol-contrib
 nodeSelector:
-  k8s.rdl.sh/node-class: worker-pi
+  k8s.rdl.sh/node-class: worker
 tolerations: []
 resources:
   requests:
@@ -58,7 +58,7 @@ config:
     prometheus: null
   exporters:
     debug: null
-    otlp/tempo:
+    otlp_grpc/tempo:
       endpoint: tempo.tracing.svc.cluster.local:4317
       tls:
         insecure: true
@@ -83,8 +83,8 @@ config:
           - otlp
         processors:
           - memory_limiter
-          - k8sattributes
+          - k8s_attributes
           - resource/cluster
           - batch
         exporters:
-          - otlp/tempo
+          - otlp_grpc/tempo

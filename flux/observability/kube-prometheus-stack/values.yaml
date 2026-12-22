@@ -56,7 +56,7 @@ prometheusOperator:
   kubeletEndpointsEnabled: false
   kubeletEndpointSliceEnabled: true
   nodeSelector:
-    k8s.rdl.sh/node-class: worker-pi
+    k8s.rdl.sh/node-class: worker
   tolerations: []
   resources:
     requests:
@@ -94,7 +94,7 @@ prometheus:
     shards: 1
     serviceDiscoveryRole: EndpointSlice
     nodeSelector:
-      k8s.rdl.sh/node-class: worker-pi
+      k8s.rdl.sh/node-class: worker
     tolerations: []
     externalLabels:
       cluster: homelab
@@ -137,7 +137,7 @@ alertmanager:
   alertmanagerSpec:
     replicas: 1
     nodeSelector:
-      k8s.rdl.sh/node-class: worker-pi
+      k8s.rdl.sh/node-class: worker
     tolerations: []
     resources:
       requests:
@@ -218,7 +218,7 @@ grafana:
   deploymentStrategy:
     type: Recreate
   nodeSelector:
-    k8s.rdl.sh/node-class: worker-pi
+    k8s.rdl.sh/node-class: worker
   tolerations: []
   resources:
     requests:
@@ -270,7 +270,7 @@ grafana:
 kube-state-metrics:
   fullnameOverride: kube-state-metrics
   nodeSelector:
-    k8s.rdl.sh/node-class: worker-pi
+    k8s.rdl.sh/node-class: worker
   tolerations: []
   resources:
     requests:

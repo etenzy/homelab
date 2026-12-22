@@ -201,4 +201,4 @@ spec:
       serviceAccountName: kubelet-serving-cert-approver
       tolerations: []
       nodeSelector:
-        k8s.rdl.sh/node-class: worker-pi
+        k8s.rdl.sh/node-class: worker

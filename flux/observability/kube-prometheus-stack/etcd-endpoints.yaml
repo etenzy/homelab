@@ -36,16 +36,16 @@ ports:
 endpoints:
   - addresses:
       - 10.73.20.11
-    nodeName: cp-pi-01
+    nodeName: cp-nuc-01
     conditions:
       ready: true
   - addresses:
       - 10.73.20.12
-    nodeName: cp-pi-02
+    nodeName: cp-nuc-02
     conditions:
       ready: true
   - addresses:
       - 10.73.20.13
-    nodeName: cp-pi-03
+    nodeName: cp-nuc-03
     conditions:
       ready: true
