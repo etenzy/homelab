@@ -1,0 +1,13 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: high-io-xfs
+provisioner: local.csi.openebs.io
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+parameters:
+  storage: lvm
+  vgpattern: "^vg-nvme-data$"
+  fsType: xfs
+  thinProvision: "no"
